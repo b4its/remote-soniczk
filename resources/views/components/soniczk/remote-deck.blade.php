@@ -79,7 +79,7 @@
             </form>
 
             <a
-                href="{{ $bankPublicUrl }}/dashboard"
+                href="{{ route('remote.open-bank') }}"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="border border-obsidian-border bg-obsidian-panel px-2.5 py-1.5 font-mono text-[10px] text-paper/80 uppercase transition-colors hover:border-plum-soft hover:text-paper"

@@ -980,11 +980,17 @@ function initRemoteDeck(settings, dirMeta) {
             if (!res.ok) {
                 return null;
             }
-            return await res.json();
+            const data = await res.json();
+            if (data?.state?.bank_snapshot) {
+                renderLiveBankPreview(data.state.bank_snapshot);
+            }
+            return data;
         } catch {
             return null;
         }
     };
+
+    initBankPreview(postCommand);
 
     const activateMode = (mode) => {
         deck.querySelectorAll('[data-remote-mode-btn]').forEach((btn) => {
@@ -1091,4 +1097,245 @@ function initRemoteDeck(settings, dirMeta) {
             selectPaddle('center');
         }
     });
+}
+
+function renderLiveBankPreview(snapshot) {
+    const panel = document.getElementById('sonic-bank-preview-panel');
+    if (!panel || !snapshot || !snapshot.user) {
+        return;
+    }
+
+    const user = snapshot.user || {};
+    const device = snapshot.device || {};
+    const accounts = Array.isArray(snapshot.accounts) ? snapshot.accounts : [];
+    const pending = Array.isArray(snapshot.pending_transfers) ? snapshot.pending_transfers : [];
+    const recent = Array.isArray(snapshot.recent_transfers) ? snapshot.recent_transfers : [];
+    const shielded = Boolean(user.privacy_shield);
+
+    const deckBalanceEl = document.getElementById('remote-live-balance');
+    if (deckBalanceEl && user.formatted_total_balance) {
+        deckBalanceEl.textContent = user.formatted_total_balance;
+    }
+
+    const totalEl = document.getElementById('preview-total-balance');
+    if (totalEl && user.formatted_total_balance) {
+        totalEl.textContent = user.formatted_total_balance;
+    }
+
+    const headerEl = document.getElementById('preview-user-header');
+    if (headerEl) {
+        headerEl.textContent = `${user.name || 'Connected Customer'} · ${user.customer_code || ''}`;
+    }
+
+    const shieldEl = document.getElementById('preview-shield-badge');
+    if (shieldEl) {
+        shieldEl.textContent = shielded ? 'Shield Hidden' : 'Balance Visible';
+        shieldEl.className = shielded
+            ? 'border px-2 py-0.5 border-plum bg-plum text-paper'
+            : 'border px-2 py-0.5 border-hairline bg-paper text-ink-muted';
+    }
+
+    const countEl = document.getElementById('preview-accounts-count');
+    if (countEl) {
+        countEl.textContent = `Across ${accounts.length} connected Bank SONIC-ZK ${accounts.length === 1 ? 'account' : 'accounts'}.`;
+    }
+
+    const cmdEl = document.getElementById('preview-device-command');
+    if (cmdEl && device.last_command) {
+        cmdEl.textContent = device.last_command;
+    }
+
+    const nullifierEl = document.getElementById('preview-nullifier');
+    if (nullifierEl && snapshot.latest_nullifier) {
+        nullifierEl.textContent = snapshot.latest_nullifier;
+    }
+
+    const activeDir = user.spatial_direction || 'center';
+    panel.querySelectorAll('[data-preview-zone]').forEach((slot) => {
+        const active = slot.getAttribute('data-preview-zone') === activeDir;
+        slot.className = active
+            ? 'border p-2.5 transition-colors border-plum bg-lavender text-plum'
+            : 'border p-2.5 transition-colors border-hairline bg-alabaster text-ink-muted';
+    });
+
+    const accountsList = document.getElementById('preview-accounts-list');
+    if (accountsList) {
+        accountsList.textContent = '';
+        accounts.forEach((acc) => {
+            const card = document.createElement('div');
+            card.className = 'border border-hairline bg-paper p-4';
+
+            const top = document.createElement('div');
+            top.className = 'flex items-center justify-between gap-2';
+            const title = document.createElement('span');
+            title.className = 'text-xs font-semibold text-ink';
+            title.textContent = acc.account_name || 'Bank Account';
+            top.appendChild(title);
+            if (acc.is_primary) {
+                const badge = document.createElement('span');
+                badge.className = 'bg-lavender px-1.5 py-0.5 font-mono text-[9px] text-plum uppercase';
+                badge.textContent = 'Primary';
+                top.appendChild(badge);
+            }
+
+            const num = document.createElement('p');
+            num.className = 'mt-1 font-mono text-[11px] text-ink-muted';
+            num.textContent = acc.formatted_number || '';
+
+            const bal = document.createElement('p');
+            bal.className = 'mt-2 font-mono text-sm font-semibold text-ink sonic-tabular';
+            bal.textContent = acc.formatted_balance || '';
+
+            card.append(top, num, bal);
+            accountsList.appendChild(card);
+        });
+    }
+
+    const transfersList = document.getElementById('preview-transfers-list');
+    if (transfersList) {
+        transfersList.textContent = '';
+        const combined = [...pending, ...recent].slice(0, 5);
+        if (combined.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'py-3 text-xs text-ink-muted';
+            empty.textContent = 'No recent transfers on this account yet. Stage a transfer using the remote deck above!';
+            transfersList.appendChild(empty);
+        } else {
+            combined.forEach((tx) => {
+                const isPending = tx.status === 'pending_authorization';
+                const row = document.createElement('div');
+                row.className = 'py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs';
+
+                const left = document.createElement('div');
+                const recip = document.createElement('p');
+                recip.className = 'font-medium text-ink';
+                recip.textContent = `${tx.recipient_name || 'Recipient'} `;
+                const bank = document.createElement('span');
+                bank.className = 'font-mono text-[10px] text-ink-muted';
+                bank.textContent = `· ${tx.recipient_bank_code || 'SONIC'}`;
+                recip.appendChild(bank);
+
+                const ref = document.createElement('p');
+                ref.className = 'font-mono text-[10px] text-ink-muted';
+                ref.textContent = tx.nullifier ? `${tx.reference_code || ''} · ZKP ${tx.nullifier}` : (tx.reference_code || '');
+                left.append(recip, ref);
+
+                const right = document.createElement('div');
+                right.className = 'text-right';
+                const amt = document.createElement('p');
+                amt.className = 'font-mono text-xs font-semibold text-ink sonic-tabular';
+                amt.textContent = tx.formatted_amount || '';
+                const tag = document.createElement('span');
+                tag.className = `inline-block font-mono text-[9px] uppercase px-1.5 py-0.5 ${isPending ? 'bg-obsidian text-plum-soft' : 'bg-lavender text-plum'}`;
+                tag.textContent = isPending ? 'Pending PIN' : 'Settled';
+                right.append(amt, tag);
+
+                row.append(left, right);
+                transfersList.appendChild(row);
+            });
+        }
+    }
+
+    const syncLabel = document.getElementById('preview-sync-time');
+    if (syncLabel) {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        syncLabel.textContent = `SYNCED ${hh}:${mm}:${ss}`;
+    }
+}
+
+function initBankPreview() {
+    const panel = document.getElementById('sonic-bank-preview-panel');
+    if (!panel) {
+        return;
+    }
+
+    const snapshotUrl = panel.getAttribute('data-snapshot-url') || '/remote/snapshot';
+    const openBankUrl = panel.getAttribute('data-open-bank-url') || '/remote/open-bank';
+    const syncBtn = document.getElementById('preview-sync-btn');
+    const iframe = document.getElementById('bank-live-iframe');
+    const iframeStatus = document.getElementById('bank-iframe-status');
+    let iframeLoadedOnce = false;
+
+    const refreshSnapshot = async () => {
+        try {
+            const res = await fetch(snapshotUrl, {
+                headers: { Accept: 'application/json' },
+            });
+            if (!res.ok) {
+                return;
+            }
+            const data = await res.json();
+            if (data?.snapshot) {
+                renderLiveBankPreview(data.snapshot);
+            }
+        } catch {
+            // Silently ignore transient poll failure.
+        }
+    };
+
+    const loadBankIframe = async (target = 'dashboard') => {
+        if (!iframe) {
+            return;
+        }
+        if (iframeStatus) {
+            iframeStatus.textContent = `Auto-signing into Bank SONIC-ZK (${target})...`;
+        }
+        try {
+            const res = await fetch(`${openBankUrl}?target=${encodeURIComponent(target)}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.url) {
+                if (iframeStatus) {
+                    iframeStatus.textContent = data.message || 'Unable to authorize embedded bank session.';
+                }
+                return;
+            }
+            iframe.src = data.url;
+            iframeLoadedOnce = true;
+            if (iframeStatus) {
+                iframeStatus.textContent = `Live embedded Bank SONIC-ZK (${target}) active`;
+            }
+        } catch {
+            if (iframeStatus) {
+                iframeStatus.textContent = 'Network error loading live Bank SONIC-ZK frame.';
+            }
+        }
+    };
+
+    syncBtn?.addEventListener('click', refreshSnapshot);
+
+    panel.querySelectorAll('[data-bank-preview-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const mode = tab.getAttribute('data-bank-preview-tab') || 'overview';
+            panel.querySelectorAll('[data-bank-preview-tab]').forEach((b) => {
+                const active = b.getAttribute('data-bank-preview-tab') === mode;
+                b.setAttribute('aria-selected', active ? 'true' : 'false');
+                b.classList.toggle('bg-plum', active);
+                b.classList.toggle('text-paper', active);
+                b.classList.toggle('text-ink-muted', !active);
+            });
+            panel.querySelectorAll('[data-bank-preview-panel]').forEach((p) => {
+                p.classList.toggle('hidden', p.getAttribute('data-bank-preview-panel') !== mode);
+            });
+            if (mode === 'iframe' && !iframeLoadedOnce) {
+                loadBankIframe('dashboard');
+            }
+        });
+    });
+
+    panel.querySelectorAll('[data-bank-iframe-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            loadBankIframe(btn.getAttribute('data-bank-iframe-target') || 'dashboard');
+        });
+    });
+
+    setInterval(() => {
+        if (!document.hidden) {
+            refreshSnapshot();
+        }
+    }, 3000);
 }

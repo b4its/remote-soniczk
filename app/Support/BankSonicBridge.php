@@ -238,6 +238,28 @@ final class BankSonicBridge
         ];
     }
 
+    /**
+     * Request a single-use web-handoff URL that auto-authenticates the user in Bank SONIC-ZK.
+     *
+     * @return array{handoff_token: string, handoff_path: string, url: string, target: string, expires_in_seconds: int}
+     */
+    public function issueWebHandoff(string $token, string $target = 'dashboard'): array
+    {
+        $data = $this->post('/api/remote/web-handoff', [
+            'target' => $target,
+        ], $token);
+
+        $path = (string) ($data['handoff_path'] ?? '');
+
+        return [
+            'handoff_token' => (string) ($data['handoff_token'] ?? ''),
+            'handoff_path' => $path,
+            'url' => $this->publicUrl().$path,
+            'target' => (string) ($data['target'] ?? $target),
+            'expires_in_seconds' => (int) ($data['expires_in_seconds'] ?? 120),
+        ];
+    }
+
     public function disconnect(string $token): void
     {
         try {

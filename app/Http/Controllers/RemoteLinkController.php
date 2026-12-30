@@ -489,6 +489,53 @@ final class RemoteLinkController extends Controller
             ->with('status', 'Pending transfer cancelled on Bank SONIC-ZK.');
     }
 
+    public function openBank(Request $request, BankSonicBridge $bridge): RedirectResponse|JsonResponse
+    {
+        $validated = $request->validate([
+            'target' => ['nullable', 'string', 'in:dashboard,transfers,accounts,transactions,remote'],
+        ]);
+
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+
+        if (! $state['bank_linked'] || $state['bank_token'] === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Pair or sign in with the remote first.'], 401);
+            }
+
+            return redirect()
+                ->route('app.ready')
+                ->with('error', 'Please connect your remote before opening Bank SONIC-ZK.');
+        }
+
+        $target = (string) ($validated['target'] ?? 'dashboard');
+
+        try {
+            $handoff = $bridge->issueWebHandoff($state['bank_token'], $target);
+        } catch (BankBridgeException $exception) {
+            if ($exception->unauthorized) {
+                $manager->clearBankConnection();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+            }
+
+            return back()->with('error', $exception->getMessage());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'url' => $handoff['url'],
+                'target' => $handoff['target'],
+                'expires_in_seconds' => $handoff['expires_in_seconds'],
+            ]);
+        }
+
+        return redirect()->away($handoff['url']);
+    }
+
     public function disconnect(Request $request, BankSonicBridge $bridge): RedirectResponse
     {
         $manager = new SonicZkState($request->session());

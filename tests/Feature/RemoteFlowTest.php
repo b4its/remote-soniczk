@@ -247,6 +247,12 @@ it('quick logs into pre-seeded test accounts and switches active remote account 
         '*/api/remote/snapshot' => Http::sequence()
             ->push(['snapshot' => $andiSnapshot], 200)
             ->push(['snapshot' => $sitiSnapshot], 200),
+        '*/api/remote/web-handoff' => Http::response([
+            'handoff_token' => 'live-sso-abc',
+            'handoff_path' => '/remote/handoff/live-sso-abc',
+            'target' => 'dashboard',
+            'expires_in_seconds' => 120,
+        ], 200),
     ]);
 
     $token = 'soniczk-quick-token';
@@ -263,7 +269,17 @@ it('quick logs into pre-seeded test accounts and switches active remote account 
         ->assertOk()
         ->assertSee('Andi Wijaya')
         ->assertSee('SNK-88403')
-        ->assertSee('QUICK SWITCH (TEST · PIN 123456)');
+        ->assertSee('QUICK SWITCH (TEST · PIN 123456)')
+        ->assertSee('LIVE BANK SONIC-ZK PREVIEW')
+        ->assertSee('AUTO-CONNECTED')
+        ->assertSee('Open Auto-Logged Bank');
+
+    $this->getJson(route('remote.open-bank', ['target' => 'dashboard']))
+        ->assertOk()
+        ->assertJson([
+            'ok' => true,
+            'target' => 'dashboard',
+        ]);
 
     $this->withSession(['_token' => $token])
         ->post(route('remote.quick-login'), [

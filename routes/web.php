@@ -26,6 +26,7 @@ Route::prefix('remote')->controller(RemoteLinkController::class)->group(function
     Route::post('/biometrics/verify', 'biometricsVerify')->name('remote.biometrics.verify');
     Route::post('/biometrics/enroll', 'biometricsEnroll')->name('remote.biometrics.enroll');
     Route::post('/disconnect', 'disconnect')->name('remote.disconnect');
+    Route::get('/open-bank', 'openBank')->name('remote.open-bank');
     Route::get('/snapshot', 'snapshot')->name('remote.snapshot');
     Route::post('/command', 'command')->name('remote.command');
     Route::post('/transfers/initiate', 'initiateTransfer')->name('remote.transfers.initiate');

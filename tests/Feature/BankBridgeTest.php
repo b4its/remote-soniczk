@@ -91,6 +91,12 @@ it('registers remote customer and bridges WebAuthn biometric challenge, verify, 
                 'user' => ['name' => 'Budi Santoso', 'customer_code' => 'SNK-99001', 'fingerprint_count' => 2],
             ],
         ], 200),
+        '*/api/remote/web-handoff' => Http::response([
+            'handoff_token' => 'sso-tok-999',
+            'handoff_path' => '/remote/handoff/sso-tok-999',
+            'target' => 'dashboard',
+            'expires_in_seconds' => 120,
+        ], 200),
     ]);
 
     $bridge = new BankSonicBridge;
@@ -121,6 +127,10 @@ it('registers remote customer and bridges WebAuthn biometric challenge, verify, 
         'device_label' => 'Pixel Sensor',
     ]);
     expect($enrolled['enrolled'])->toBeTrue();
+
+    $handoff = $bridge->issueWebHandoff('bio-token-2', 'dashboard');
+    expect($handoff['handoff_path'])->toBe('/remote/handoff/sso-tok-999')
+        ->and($handoff['url'])->toEndWith('/remote/handoff/sso-tok-999');
 });
 
 it('throws unauthorized BankBridgeException when bank token is rejected', function (): void {

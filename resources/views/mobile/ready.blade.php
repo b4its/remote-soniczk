@@ -412,6 +412,10 @@
                     @endif
                 </div>
             </div>
+
+            @if ($state['bank_linked'])
+                <x-soniczk.bank-preview :state="$state" :bank-public-url="$bankPublicUrl" />
+            @endif
         </div>
     </main>
 
