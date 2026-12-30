@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Exceptions\BankBridgeException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * HTTP client bridging the soniczk remote controller with the Bank SONIC-ZK API.
+ */
+final class BankSonicBridge
+{
+    public function baseUrl(): string
+    {
+        return rtrim((string) config('services.banksonic.url', 'http://172.17.0.1:16925'), '/');
+    }
+
+    public function publicUrl(): string
+    {
+        return rtrim((string) config('services.banksonic.public_url', 'http://localhost:16925'), '/');
+    }
+
+    /**
+     * @return array{token: string, snapshot: array<string, mixed>}
+     */
+    public function pairWithCode(string $code, string $deviceName = 'SONIC-ZK Remote'): array
+    {
+        $data = $this->post('/api/remote/pair-code', [
+            'pairing_code' => strtoupper(trim($code)),
+            'device_name' => $deviceName,
+        ]);
+
+        return [
+            'token' => (string) ($data['token'] ?? ''),
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * @return array{token: string, snapshot: array<string, mixed>}
+     */
+    public function pairWithCredentials(string $email, string $password, string $deviceName = 'SONIC-ZK Remote'): array
+    {
+        $data = $this->post('/api/remote/pair-credentials', [
+            'email' => $email,
+            'password' => $password,
+            'device_name' => $deviceName,
+        ]);
+
+        return [
+            'token' => (string) ($data['token'] ?? ''),
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function snapshot(string $token): array
+    {
+        $data = $this->get('/api/remote/snapshot', $token);
+
+        return is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function sendCommand(string $token, string $command, array $payload = []): array
+    {
+        $data = $this->post('/api/remote/command', array_merge($payload, [
+            'command' => $command,
+        ]), $token);
+
+        return is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [];
+    }
+
+    /**
+     * @return array{qr_token: string, qr_payload: string, expires_in_seconds: int}
+     */
+    public function issueQrPass(string $token): array
+    {
+        $data = $this->post('/api/remote/qr-pass', [], $token);
+
+        return [
+            'qr_token' => (string) ($data['qr_token'] ?? ''),
+            'qr_payload' => (string) ($data['qr_payload'] ?? ''),
+            'expires_in_seconds' => (int) ($data['expires_in_seconds'] ?? 300),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{transfer: array<string, mixed>, snapshot: array<string, mixed>}
+     */
+    public function initiateTransfer(string $token, array $payload): array
+    {
+        $data = $this->post('/api/remote/transfers/initiate', $payload, $token);
+
+        return [
+            'transfer' => is_array($data['transfer'] ?? null) ? $data['transfer'] : [],
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * @return array{transfer: array<string, mixed>, snapshot: array<string, mixed>}
+     */
+    public function authorizeTransfer(string $token, int $transferId, string $pin): array
+    {
+        $data = $this->post("/api/remote/transfers/{$transferId}/authorize", [
+            'pin' => $pin,
+        ], $token);
+
+        return [
+            'transfer' => is_array($data['transfer'] ?? null) ? $data['transfer'] : [],
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * @return array{transfer: array<string, mixed>, snapshot: array<string, mixed>}
+     */
+    public function cancelTransfer(string $token, int $transferId): array
+    {
+        $data = $this->post("/api/remote/transfers/{$transferId}/cancel", [], $token);
+
+        return [
+            'transfer' => is_array($data['transfer'] ?? null) ? $data['transfer'] : [],
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    public function disconnect(string $token): void
+    {
+        try {
+            $this->client($token)->post($this->baseUrl().'/api/remote/disconnect');
+        } catch (ConnectionException) {
+            // Allow clean local session unlink even if remote server is unreachable.
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function get(string $path, ?string $token = null): array
+    {
+        try {
+            $response = $this->client($token)->get($this->baseUrl().$path);
+        } catch (ConnectionException) {
+            throw new BankBridgeException('Unable to reach Bank SONIC-ZK server right now.', 503);
+        }
+
+        return $this->unwrap($response);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function post(string $path, array $payload, ?string $token = null): array
+    {
+        try {
+            $response = $this->client($token)->post($this->baseUrl().$path, $payload);
+        } catch (ConnectionException) {
+            throw new BankBridgeException('Unable to reach Bank SONIC-ZK server right now.', 503);
+        }
+
+        return $this->unwrap($response);
+    }
+
+    private function client(?string $token = null): PendingRequest
+    {
+        $request = Http::acceptJson()->timeout(8);
+
+        if ($token !== null && $token !== '') {
+            $request = $request->withToken($token);
+        }
+
+        return $request;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function unwrap(Response $response): array
+    {
+        $json = $response->json();
+        $payload = is_array($json) ? $json : [];
+
+        if ($response->status() === 401) {
+            throw new BankBridgeException(
+                (string) ($payload['message'] ?? 'Remote session expired or revoked.'),
+                401,
+                unauthorized: true,
+            );
+        }
+
+        if ($response->failed()) {
+            $message = (string) ($payload['message'] ?? 'Bank SONIC-ZK request failed.');
+
+            throw new BankBridgeException($message, $response->status());
+        }
+
+        return $payload;
+    }
+}

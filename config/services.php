@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'banksonic' => [
+        'url' => env('BANKSONIC_URL', env('APP_ENV') === 'production' ? 'https://bank-soniczk.b4its.cloud' : 'http://172.17.0.1:16925'),
+        'public_url' => env('BANKSONIC_PUBLIC_URL', env('APP_ENV') === 'production' ? 'https://bank-soniczk.b4its.cloud' : 'http://localhost:16925'),
+    ],
+
 ];

@@ -7,7 +7,7 @@ namespace App\Support;
 use Illuminate\Contracts\Session\Session;
 
 /**
- * Manages SONIC-ZK accessibility preferences and active transaction state in session.
+ * Manages SONIC-ZK accessibility preferences, active transaction state, and Bank SONIC-ZK pairing in session.
  */
 final class SonicZkState
 {
@@ -32,7 +32,14 @@ final class SonicZkState
      *     selected_zone: string,
      *     nullifier: string,
      *     terminal_code: string,
-     *     selected_option: array{zone: string, directionLabel: string, amount: string}
+     *     selected_option: array{zone: string, directionLabel: string, amount: string, rawAmount: int},
+     *     bank_token: string|null,
+     *     bank_linked: bool,
+     *     bank_snapshot: array<string, mixed>|null,
+     *     bank_transfer_id: int|null,
+     *     last_bank_receipt: array<string, mixed>|null,
+     *     selected_recipient_index: int,
+     *     remote_mode: string
      * }
      */
     public function all(): array
@@ -49,6 +56,15 @@ final class SonicZkState
         $clickerVolume = $this->clampVolume(is_int($stored['clicker_volume'] ?? null) ? $stored['clicker_volume'] : 50);
         $nullifier = is_string($stored['nullifier'] ?? null) ? $stored['nullifier'] : '7B4C…92E1';
 
+        $bankToken = is_string($stored['bank_token'] ?? null) && $stored['bank_token'] !== '' ? $stored['bank_token'] : null;
+        $bankSnapshot = is_array($stored['bank_snapshot'] ?? null) ? $stored['bank_snapshot'] : null;
+        $bankTransferId = is_int($stored['bank_transfer_id'] ?? null) ? $stored['bank_transfer_id'] : null;
+        $lastBankReceipt = is_array($stored['last_bank_receipt'] ?? null) ? $stored['last_bank_receipt'] : null;
+        $selectedRecipientIndex = is_int($stored['selected_recipient_index'] ?? null) ? max(0, $stored['selected_recipient_index']) : 0;
+        $remoteMode = is_string($stored['remote_mode'] ?? null) && in_array($stored['remote_mode'], ['transfer', 'authorize', 'qr'], true)
+            ? $stored['remote_mode']
+            : 'transfer';
+
         return [
             'auth_method' => $authMethod,
             'spatial_direction' => $spatialDirection,
@@ -60,6 +76,13 @@ final class SonicZkState
             'nullifier' => $nullifier,
             'terminal_code' => self::TERMINAL_CODE,
             'selected_option' => $this->zoneOption($selectedZone),
+            'bank_token' => $bankToken,
+            'bank_linked' => $bankToken !== null && $bankSnapshot !== null,
+            'bank_snapshot' => $bankSnapshot,
+            'bank_transfer_id' => $bankTransferId,
+            'last_bank_receipt' => $lastBankReceipt,
+            'selected_recipient_index' => $selectedRecipientIndex,
+            'remote_mode' => $remoteMode,
         ];
     }
 
@@ -107,6 +130,75 @@ final class SonicZkState
     {
         $state = $this->all();
         $state['selected_zone'] = 'right';
+        $state['bank_transfer_id'] = null;
+
+        $this->put($state);
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function setBankConnection(string $token, array $snapshot): void
+    {
+        $state = $this->all();
+        $state['bank_token'] = $token;
+        $state = $this->mergeBankSnapshot($state, $snapshot);
+
+        $this->put($state);
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function updateBankSnapshot(array $snapshot): void
+    {
+        $state = $this->all();
+        $state = $this->mergeBankSnapshot($state, $snapshot);
+
+        $this->put($state);
+    }
+
+    public function clearBankConnection(): void
+    {
+        $state = $this->all();
+        $state['bank_token'] = null;
+        $state['bank_snapshot'] = null;
+        $state['bank_transfer_id'] = null;
+        $state['last_bank_receipt'] = null;
+        $state['selected_recipient_index'] = 0;
+
+        $this->put($state);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $receipt
+     */
+    public function setActiveBankTransfer(?int $transferId, ?array $receipt = null): void
+    {
+        $state = $this->all();
+        $state['bank_transfer_id'] = $transferId;
+        if ($receipt !== null) {
+            $state['last_bank_receipt'] = $receipt;
+            if (is_string($receipt['nullifier'] ?? null) && $receipt['nullifier'] !== '') {
+                $state['nullifier'] = $receipt['nullifier'];
+            }
+        }
+
+        $this->put($state);
+    }
+
+    public function setRemoteMode(string $mode): void
+    {
+        $state = $this->all();
+        $state['remote_mode'] = in_array($mode, ['transfer', 'authorize', 'qr'], true) ? $mode : 'transfer';
+
+        $this->put($state);
+    }
+
+    public function setSelectedRecipientIndex(int $index): void
+    {
+        $state = $this->all();
+        $state['selected_recipient_index'] = max(0, $index);
 
         $this->put($state);
     }
@@ -114,7 +206,7 @@ final class SonicZkState
     /**
      * Resolve display details for a 3-way spatial menu zone.
      *
-     * @return array{zone: string, directionLabel: string, amount: string}
+     * @return array{zone: string, directionLabel: string, amount: string, rawAmount: int}
      */
     public function zoneOption(string $zone): array
     {
@@ -123,16 +215,19 @@ final class SonicZkState
                 'zone' => 'left',
                 'directionLabel' => 'Left',
                 'amount' => 'Rp 100.000',
+                'rawAmount' => 100_000,
             ],
             'center' => [
                 'zone' => 'center',
                 'directionLabel' => 'Center',
                 'amount' => 'Rp 300.000',
+                'rawAmount' => 300_000,
             ],
             default => [
                 'zone' => 'right',
                 'directionLabel' => 'Right',
                 'amount' => 'Rp 500.000',
+                'rawAmount' => 500_000,
             ],
         };
     }
@@ -144,10 +239,39 @@ final class SonicZkState
 
     /**
      * @param  array<string, mixed>  $state
+     * @param  array<string, mixed>  $snapshot
+     * @return array<string, mixed>
+     */
+    private function mergeBankSnapshot(array $state, array $snapshot): array
+    {
+        $state['bank_snapshot'] = $snapshot;
+
+        $user = is_array($snapshot['user'] ?? null) ? $snapshot['user'] : [];
+        if (is_int($user['eyewear_volume'] ?? null)) {
+            $state['eyewear_volume'] = $this->clampVolume($user['eyewear_volume']);
+        }
+        if (is_bool($user['clicker_enabled'] ?? null)) {
+            $state['clicker_enabled'] = $user['clicker_enabled'];
+        }
+        if (is_int($user['clicker_volume'] ?? null)) {
+            $state['clicker_volume'] = $this->clampVolume($user['clicker_volume']);
+        }
+        if (is_string($user['spatial_direction'] ?? null) && in_array($user['spatial_direction'], ['left', 'center', 'right'], true)) {
+            $state['spatial_direction'] = $user['spatial_direction'];
+        }
+        if (is_string($snapshot['latest_nullifier'] ?? null) && $snapshot['latest_nullifier'] !== '') {
+            $state['nullifier'] = $snapshot['latest_nullifier'];
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
      */
     private function put(array $state): void
     {
-        unset($state['selected_option'], $state['terminal_code']);
+        unset($state['selected_option'], $state['terminal_code'], $state['bank_linked']);
         $this->session->put(self::SESSION_KEY, $state);
     }
 }
