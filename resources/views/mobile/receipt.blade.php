@@ -10,7 +10,7 @@
             <div class="flex items-center justify-between gap-4">
                 <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-ink">
                     <x-soniczk.brand-mark />
-                    <span class="font-mono text-xs font-semibold tracking-[0.14em] uppercase">SONIC-ZK</span>
+                    <span class="font-mono text-xs font-semibold tracking-[0.14em] uppercase">SONIC-ZK REMOTE</span>
                 </a>
                 <span class="sonic-label text-ink-muted">AUDIO RECEIPT</span>
             </div>
@@ -23,15 +23,23 @@
             <div class="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-14">
                 <div class="lg:col-span-6">
                     <p class="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
-                        {{ $state['selected_option']['amount'] }}
+                        {{ $bankReceipt['formatted_amount'] ?? $state['selected_option']['amount'] }}
                     </p>
-                    <h1 class="mt-3 text-lg font-semibold text-ink">Cash Withdrawal Authorized</h1>
-                    <p class="mt-1.5 text-sm text-ink-muted">Collect your cash from the ATM slot.</p>
+                    <h1 class="mt-3 text-lg font-semibold text-ink">
+                        {{ $bankReceipt ? 'Bank Transfer Authorized' : 'Cash Withdrawal Authorized' }}
+                    </h1>
+                    <p class="mt-1.5 text-sm text-ink-muted">
+                        @if ($bankReceipt)
+                            Settled via SONIC-ZK Remote to {{ $bankReceipt['recipient_name'] }} ({{ $bankReceipt['recipient_bank_code'] }}).
+                        @else
+                            Collect your cash from the ATM slot.
+                        @endif
+                    </p>
 
                     <button
                         type="button"
                         id="replay-receipt-audio-btn"
-                        data-amount="{{ $state['selected_option']['amount'] }}"
+                        data-amount="{{ $bankReceipt['formatted_amount'] ?? $state['selected_option']['amount'] }}"
                         class="mt-6 inline-flex items-center gap-2 border border-hairline bg-paper px-4 py-2.5 font-mono text-[11px] uppercase text-plum transition-colors hover:bg-lavender"
                     >
                         <span>Replay Voice Readout</span>
@@ -47,9 +55,15 @@
                                 <span class="text-ink-muted">ZKP Verified</span>
                                 <span class="font-medium text-ink">Yes</span>
                             </div>
+                            @if ($bankReceipt)
+                                <div class="flex items-center justify-between py-3.5">
+                                    <span class="text-ink-muted">Bank Reference</span>
+                                    <span class="font-mono text-xs text-ink">{{ $bankReceipt['reference_code'] }}</span>
+                                </div>
+                            @endif
                             <div class="flex items-center justify-between py-3.5">
                                 <span class="text-ink-muted">Nullifier</span>
-                                <span class="font-mono text-xs text-ink">{{ $state['nullifier'] }}</span>
+                                <span class="font-mono text-xs text-ink">{{ $bankReceipt['nullifier'] ?? $state['nullifier'] }}</span>
                             </div>
                             <div class="flex items-center justify-between py-3.5">
                                 <span class="text-ink-muted">Voice Readout Complete</span>

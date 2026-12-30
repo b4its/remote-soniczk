@@ -20,6 +20,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="{{ $description }}">
     <title>{{ $title }}</title>
 
@@ -38,6 +39,21 @@
     >
         Skip to content
     </a>
+
+    @if (session('status') || session('error'))
+        <div class="mx-auto w-full max-w-5xl px-6 pt-4 sm:px-8">
+            @if (session('status'))
+                <div role="status" class="border border-lavender-border bg-lavender px-4 py-2 font-mono text-xs text-plum">
+                    ✓ {{ session('status') }}
+                </div>
+            @endif
+            @if (session('error'))
+                <div role="alert" class="border border-terracotta/40 bg-paper px-4 py-2 font-mono text-xs text-terracotta">
+                    ✕ {{ session('error') }}
+                </div>
+            @endif
+        </div>
+    @endif
 
     {{ $slot }}
 </body>

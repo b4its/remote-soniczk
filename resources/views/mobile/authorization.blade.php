@@ -9,7 +9,7 @@
         <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-ink">
                 <x-soniczk.brand-mark />
-                <span class="font-mono text-xs font-semibold tracking-[0.14em] uppercase">SONIC-ZK</span>
+                <span class="font-mono text-xs font-semibold tracking-[0.14em] uppercase">SONIC-ZK REMOTE</span>
             </a>
 
             <span class="sonic-label text-ink-muted">AUTHORIZATION</span>
@@ -25,14 +25,22 @@
                         Confirming<br>ownership<br>privately
                     </h1>
                     <p class="mt-4 text-sm leading-relaxed text-ink-muted">
-                        Your device proves it can authorize the withdrawal without sharing your PIN.
+                        Your device proves it can authorize the transaction without exposing your PIN on public terminals.
                     </p>
 
-                    <div class="mt-8 border border-hairline bg-paper p-4">
+                    <div class="mt-8 border border-hairline bg-paper p-4 space-y-2">
                         <div class="flex items-center justify-between font-mono text-[11px] tracking-[0.08em] text-ink-muted uppercase">
                             <span>SELECTED AMOUNT</span>
-                            <strong class="text-ink font-semibold">{{ $state['selected_option']['amount'] }}</strong>
+                            <strong class="text-ink font-semibold">
+                                {{ $activeBankTransfer['formatted_amount'] ?? $state['selected_option']['amount'] }}
+                            </strong>
                         </div>
+                        @if ($activeBankTransfer)
+                            <div class="flex items-center justify-between border-t border-hairline pt-2 font-mono text-[11px] text-ink-muted">
+                                <span>BANK RECIPIENT</span>
+                                <strong class="text-plum">{{ $activeBankTransfer['recipient_name'] }} · {{ $activeBankTransfer['recipient_bank_code'] }}</strong>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -72,15 +80,37 @@
                         <div class="mt-2 h-1 w-full bg-sand">
                             <div id="zkp-progress-bar" class="h-1 w-2/3 bg-plum transition-all duration-500"></div>
                         </div>
-                        <p class="mt-2.5 text-xs text-ink-muted">Keep your phone near the ATM.</p>
+                        <p class="mt-2.5 text-xs text-ink-muted">Keep your phone near the ATM or linked bank terminal.</p>
 
-                        <form method="POST" action="{{ route('app.authorization.verify') }}" class="mt-6">
+                        <form method="POST" action="{{ route('app.authorization.verify') }}" class="mt-6 space-y-3">
                             @csrf
+
+                            @if ($activeBankTransfer)
+                                <div>
+                                    <label for="pin" class="sonic-label block text-ink-muted">
+                                        6-DIGIT BANK SONIC-ZK PIN ({{ $activeBankTransfer['reference_code'] }})
+                                    </label>
+                                    <input
+                                        id="pin"
+                                        type="password"
+                                        name="pin"
+                                        inputmode="numeric"
+                                        maxlength="6"
+                                        required
+                                        placeholder="••••••"
+                                        class="mt-1.5 w-full border border-hairline bg-paper px-4 py-3 text-center font-mono text-base tracking-[0.4em] text-ink focus:border-plum focus:outline-none"
+                                    >
+                                    @error('pin')
+                                        <p class="mt-1 font-mono text-[11px] text-terracotta">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            @endif
+
                             <button
                                 type="submit"
                                 class="flex w-full items-center justify-between bg-plum px-5 py-3.5 text-sm font-medium text-paper transition-colors hover:bg-plum-hover"
                             >
-                                <span>Authorize Withdrawal</span>
+                                <span>{{ $activeBankTransfer ? 'Authorize Bank Transfer' : 'Authorize Withdrawal' }}</span>
                                 <span aria-hidden="true">✓</span>
                             </button>
                         </form>
