@@ -2,8 +2,83 @@
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+        'Courier New', monospace;
+
+    --color-alabaster: #FAF8F5;
+    --color-paper: #FFFFFF;
+    --color-sand: #EDE6DE;
+    --color-sand-soft: #F3EFE9;
+    --color-lavender: #EFE6EE;
+    --color-lavender-border: #DFD2DE;
+    --color-hairline: #E2DAD2;
+    --color-ink: #1B1718;
+    --color-ink-muted: #6C6360;
+    --color-plum: #513347;
+    --color-plum-hover: #3F2637;
+    --color-plum-soft: #9B7E90;
+    --color-obsidian: #161213;
+    --color-obsidian-panel: #20191B;
+    --color-obsidian-border: #342B2F;
+    --color-terracotta: #AC4229;
+    --color-terracotta-hover: #913620;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        background-color: var(--color-alabaster);
+        color: var(--color-ink);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+    }
+
+    body {
+        font-family: var(--font-sans);
+        background-color: var(--color-alabaster);
+        color: var(--color-ink);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-plum);
+        outline-offset: 2px;
+    }
+}
+
+.sonic-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.sonic-hairline {
+    border-color: var(--color-hairline);
+}
+
+.sonic-card {
+    background-color: var(--color-paper);
+    border: 1px solid var(--color-hairline);
+}
+
+.sonic-wave-bar {
+    transition: height 180ms ease, opacity 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sonic-wave-bar {
+        transition: none;
+    }
 }
