@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\MobileAppController;
+use App\Http\Controllers\RemoteLinkController;
 use App\Http\Controllers\TerminalController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,18 @@ Route::controller(MobileAppController::class)->group(function (): void {
     Route::get('/authorization', 'authorization')->name('app.authorization');
     Route::post('/authorization/verify', 'verifyAuthorization')->name('app.authorization.verify');
     Route::get('/receipt', 'receipt')->name('app.receipt');
+});
+
+Route::prefix('remote')->controller(RemoteLinkController::class)->group(function (): void {
+    Route::post('/pair-code', 'pairWithCode')->name('remote.pair.code');
+    Route::post('/pair-credentials', 'pairWithCredentials')->name('remote.pair.credentials');
+    Route::post('/disconnect', 'disconnect')->name('remote.disconnect');
+    Route::get('/snapshot', 'snapshot')->name('remote.snapshot');
+    Route::post('/command', 'command')->name('remote.command');
+    Route::post('/qr-pass', 'issueQrPass')->name('remote.qr-pass');
+    Route::post('/transfers/initiate', 'initiateTransfer')->name('remote.transfers.initiate');
+    Route::post('/transfers/{transferId}/authorize', 'authorizeTransfer')->name('remote.transfers.authorize');
+    Route::post('/transfers/{transferId}/cancel', 'cancelTransfer')->name('remote.transfers.cancel');
 });
 
 Route::prefix('terminal')->controller(TerminalController::class)->group(function (): void {
