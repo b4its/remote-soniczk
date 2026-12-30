@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 
 let audioCtx = null;
 
@@ -402,7 +402,553 @@ export function initSonicZkApp() {
         });
     }
 
+    initSecretToggles();
+    initUnlinkedRemoteTabs();
+    initRemoteQrCameraScanner(settings);
+    initRemoteWebAuthn(settings);
     initRemoteDeck(settings, dirMeta);
+}
+
+function initSecretToggles() {
+    document.querySelectorAll('[data-secret-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const container = btn.closest('[data-secret-field]');
+            const input = container?.querySelector('[data-secret-input]');
+            if (!input) {
+                return;
+            }
+            const nextVisible = input.type === 'password';
+            input.type = nextVisible ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', nextVisible ? 'true' : 'false');
+            btn.setAttribute('aria-label', nextVisible ? 'Hide input' : 'Show input');
+            container.querySelector('[data-eye-closed]')?.classList.toggle('hidden', nextVisible);
+            container.querySelector('[data-eye-open]')?.classList.toggle('hidden', !nextVisible);
+        });
+    });
+}
+
+let activeQrStream = null;
+let activeQrRaf = null;
+
+function stopQrCameraStream() {
+    if (activeQrRaf !== null) {
+        cancelAnimationFrame(activeQrRaf);
+        activeQrRaf = null;
+    }
+    if (activeQrStream) {
+        activeQrStream.getTracks().forEach((track) => track.stop());
+        activeQrStream = null;
+    }
+    const video = document.getElementById('remote-qr-video');
+    if (video) {
+        video.srcObject = null;
+    }
+    document.getElementById('remote-qr-viewport')?.classList.add('hidden');
+    document.getElementById('stop-remote-qr-camera-btn')?.classList.add('hidden');
+    const openBtn = document.getElementById('open-remote-qr-camera-btn');
+    if (openBtn) {
+        openBtn.disabled = false;
+        openBtn.textContent = 'Open Camera to Scan QR';
+    }
+}
+
+function initUnlinkedRemoteTabs() {
+    const onboarding = document.getElementById('sonic-onboarding-panel');
+    if (!onboarding) {
+        return;
+    }
+
+    const activateTab = (tabName) => {
+        if (tabName !== 'qr') {
+            stopQrCameraStream();
+        }
+        onboarding.querySelectorAll('[data-unlinked-tab]').forEach((tab) => {
+            const active = tab.getAttribute('data-unlinked-tab') === tabName;
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            tab.classList.toggle('bg-plum', active);
+            tab.classList.toggle('text-paper', active);
+            tab.classList.toggle('text-ink-muted', !active);
+        });
+        onboarding.querySelectorAll('[data-unlinked-panel]').forEach((panel) => {
+            panel.classList.toggle('hidden', panel.getAttribute('data-unlinked-panel') !== tabName);
+        });
+    };
+
+    onboarding.querySelectorAll('[data-unlinked-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            activateTab(tab.getAttribute('data-unlinked-tab') || 'qr');
+        });
+    });
+}
+
+function initRemoteQrCameraScanner(settings) {
+    const onboarding = document.getElementById('sonic-onboarding-panel');
+    if (!onboarding) {
+        return;
+    }
+
+    const openBtn = document.getElementById('open-remote-qr-camera-btn');
+    const stopBtn = document.getElementById('stop-remote-qr-camera-btn');
+    const viewport = document.getElementById('remote-qr-viewport');
+    const video = document.getElementById('remote-qr-video');
+    const canvas = document.getElementById('remote-qr-canvas');
+    const statusEl = document.getElementById('remote-qr-cam-status');
+    const pairingInput = document.getElementById('pairing_code');
+    const fileInput = document.getElementById('qr-image-upload');
+    const pairUrl = onboarding.getAttribute('data-pair-url') || '/remote/pair-code';
+    const remoteCode = onboarding.getAttribute('data-remote-code') || '';
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    let submitting = false;
+
+    const setStatus = (msg) => {
+        if (statusEl) {
+            statusEl.textContent = msg;
+        }
+    };
+
+    const submitScannedQr = async (rawPayload) => {
+        if (submitting) {
+            return;
+        }
+        const cleaned = String(rawPayload || '').trim();
+        const match = cleaned.match(/^(?:banksonic-pair:)?([A-Za-z0-9]{6})$/i);
+        if (!match) {
+            setStatus(`Unrecognized QR payload. Point camera at Bank SONIC-ZK pairing QR.`);
+            return;
+        }
+
+        submitting = true;
+        stopQrCameraStream();
+        const formatted = `banksonic-pair:${match[1].toUpperCase()}`;
+        if (pairingInput) {
+            pairingInput.value = formatted;
+        }
+        setStatus(`QR verified (${match[1].toUpperCase()}). Connecting remote ${remoteCode} to your account...`);
+        playSpatialTone(0, 659.25, 0.16, settings.eyewearVolume);
+
+        try {
+            const res = await fetch(pairUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({
+                    pairing_code: formatted,
+                    remote_code: remoteCode,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                submitting = false;
+                setStatus(data.message || 'Pairing code expired or invalid. Generate a fresh QR on Bank SONIC-ZK.');
+                return;
+            }
+            window.location.assign(data.redirect || '/');
+        } catch {
+            submitting = false;
+            setStatus('Network error while connecting to Bank SONIC-ZK.');
+        }
+    };
+
+    const scanVideoFrame = async (detector) => {
+        if (!activeQrStream || !video || !canvas) {
+            return;
+        }
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+            if (detector) {
+                try {
+                    const barcodes = await detector.detect(video);
+                    if (barcodes.length > 0 && barcodes[0].rawValue) {
+                        await submitScannedQr(barcodes[0].rawValue);
+                        return;
+                    }
+                } catch {
+                    // Fall through to canvas jsQR scan.
+                }
+            }
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            if (ctx) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const decoded = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+                if (decoded?.data) {
+                    await submitScannedQr(decoded.data);
+                    return;
+                }
+            }
+        }
+        activeQrRaf = requestAnimationFrame(() => scanVideoFrame(detector));
+    };
+
+    openBtn?.addEventListener('click', async () => {
+        if (!navigator.mediaDevices?.getUserMedia) {
+            setStatus('Camera API requires HTTPS (or localhost). Use Upload QR Image or manual pairing code below.');
+            return;
+        }
+        try {
+            stopQrCameraStream();
+            openBtn.disabled = true;
+            openBtn.textContent = 'Starting Camera...';
+            activeQrStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' } },
+                audio: false,
+            });
+            if (video) {
+                video.srcObject = activeQrStream;
+                await video.play();
+            }
+            viewport?.classList.remove('hidden');
+            stopBtn?.classList.remove('hidden');
+            openBtn.textContent = 'Scanning Bank QR...';
+            setStatus('Point camera at the QR displayed on Bank SONIC-ZK (/remote).');
+
+            let detector = null;
+            if ('BarcodeDetector' in window) {
+                try {
+                    detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                } catch {
+                    detector = null;
+                }
+            }
+            activeQrRaf = requestAnimationFrame(() => scanVideoFrame(detector));
+        } catch {
+            stopQrCameraStream();
+            setStatus('Camera permission denied or unavailable. Enter the 6-char pairing code manually or upload QR image.');
+        }
+    });
+
+    stopBtn?.addEventListener('click', () => {
+        stopQrCameraStream();
+        setStatus(`Camera stopped. Press Open Camera to Scan QR or enter pairing code manually.`);
+    });
+
+    fileInput?.addEventListener('change', (evt) => {
+        const file = evt.target?.files?.[0];
+        if (!file || !canvas) {
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                if (!ctx) {
+                    return;
+                }
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                const imgData = ctx.getImageData(0, 0, img.width, img.height);
+                const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+                if (decoded?.data) {
+                    submitScannedQr(decoded.data);
+                } else {
+                    setStatus('No valid QR found in the uploaded image.');
+                }
+            };
+            img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function bufferToBase64Url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    bytes.forEach((b) => {
+        binary += String.fromCharCode(b);
+    });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function bufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    bytes.forEach((b) => {
+        binary += String.fromCharCode(b);
+    });
+    return btoa(binary);
+}
+
+function base64UrlToUint8Array(base64Url) {
+    const normalized = String(base64Url).replace(/-/g, '+').replace(/_/g, '/');
+    const pad = normalized.length % 4 ? '='.repeat(4 - (normalized.length % 4)) : '';
+    const binary = atob(normalized + pad);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+async function detectPlatformFingerprintSupport() {
+    if (!window.isSecureContext || !window.PublicKeyCredential) {
+        return false;
+    }
+    if (typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') {
+        return false;
+    }
+    try {
+        return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch {
+        return false;
+    }
+}
+
+async function createPlatformFingerprintCredential(challengeUrl, displayName, csrfToken) {
+    const res = await fetch(challengeUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken,
+        },
+        body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.challenge) {
+        throw new Error(data.message || 'Unable to obtain biometric registration challenge.');
+    }
+
+    const userId = new Uint8Array(16);
+    crypto.getRandomValues(userId);
+    const safeName = (displayName || 'SONIC-ZK Remote User').trim();
+
+    const credential = await navigator.credentials.create({
+        publicKey: {
+            challenge: base64UrlToUint8Array(data.challenge),
+            rp: {
+                name: 'Bank SONIC-ZK',
+                id: window.location.hostname,
+            },
+            user: {
+                id: userId,
+                name: safeName,
+                displayName: safeName,
+            },
+            pubKeyCredParams: [
+                { type: 'public-key', alg: -7 },
+                { type: 'public-key', alg: -257 },
+            ],
+            authenticatorSelection: {
+                authenticatorAttachment: 'platform',
+                residentKey: 'preferred',
+                userVerification: 'required',
+            },
+            timeout: data.timeout || 60000,
+            attestation: 'none',
+        },
+    });
+
+    if (!credential || typeof credential.response?.getPublicKey !== 'function') {
+        throw new Error('Browser did not return a verifiable platform fingerprint public key.');
+    }
+
+    const publicKeyDer = credential.response.getPublicKey();
+    if (!publicKeyDer) {
+        throw new Error('Unable to export device fingerprint public key.');
+    }
+
+    return {
+        credentialId: bufferToBase64Url(credential.rawId),
+        publicKey: bufferToBase64(publicKeyDer),
+        deviceLabel: `${navigator.platform || 'Device'} Fingerprint`,
+    };
+}
+
+async function initRemoteWebAuthn(settings) {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const supported = await detectPlatformFingerprintSupport();
+
+    const badge = document.getElementById('webauthn-support-badge');
+    const supportText = document.getElementById('webauthn-support-text');
+    const actionsRow = document.getElementById('webauthn-actions-row');
+    const enrollStatus = document.getElementById('webauthn-enroll-status');
+    const enrollRegisterBtn = document.getElementById('webauthn-enroll-register-btn');
+    const deckEnrollBtn = document.getElementById('remote-enroll-fingerprint-btn');
+
+    if (badge && supportText) {
+        if (supported) {
+            badge.textContent = 'Fingerprint Supported';
+            badge.className = 'border border-plum/30 bg-lavender px-2 py-0.5 font-mono text-[10px] text-plum uppercase';
+            supportText.textContent = 'This device supports fingerprint biometrics. Optionally enroll a new fingerprint or sign in with one already registered on this device.';
+            actionsRow?.classList.remove('hidden');
+            actionsRow?.classList.add('flex');
+            document.querySelectorAll('[data-webauthn-supported-only]').forEach((el) => el.classList.remove('hidden'));
+        } else {
+            badge.textContent = 'Not Supported Here';
+            badge.className = 'border border-hairline bg-paper px-2 py-0.5 font-mono text-[10px] text-ink-muted uppercase';
+            supportText.textContent = 'Platform fingerprint hardware is unavailable on this browser/context. Register or sign in cleanly using Name and 6-digit PIN.';
+        }
+    }
+
+    if (deckEnrollBtn && supported) {
+        deckEnrollBtn.classList.remove('hidden');
+        deckEnrollBtn.addEventListener('click', async () => {
+            const deck = document.getElementById('sonic-remote-deck');
+            const challengeUrl = deck?.getAttribute('data-challenge-url') || '/remote/biometrics/challenge';
+            const enrollUrl = deck?.getAttribute('data-enroll-url') || '/remote/biometrics/enroll';
+            const label = deckEnrollBtn.getAttribute('data-user-label') || 'SONIC-ZK Customer';
+            const countEl = document.getElementById('remote-fingerprint-count');
+            const statusOut = document.getElementById('remote-paddle-status');
+
+            try {
+                deckEnrollBtn.disabled = true;
+                deckEnrollBtn.textContent = 'Touch Sensor...';
+                const fp = await createPlatformFingerprintCredential(challengeUrl, label, csrfToken);
+                const res = await fetch(enrollUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        credential_id: fp.credentialId,
+                        public_key: fp.publicKey,
+                        device_label: fp.deviceLabel,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    throw new Error(data.message || 'Could not enroll fingerprint.');
+                }
+                const nextCount = data.state?.bank_snapshot?.user?.fingerprint_count ?? ((Number(countEl?.getAttribute('data-count') || 0)) + 1);
+                if (countEl) {
+                    countEl.setAttribute('data-count', String(nextCount));
+                    countEl.textContent = `Biometrics: ${nextCount}`;
+                }
+                if (statusOut) {
+                    statusOut.textContent = 'DEVICE FINGERPRINT ENROLLED';
+                }
+                deckEnrollBtn.textContent = '✓ Fingerprint Added';
+                playSpatialTone(0, 783.99, 0.16, settings.eyewearVolume);
+            } catch (err) {
+                deckEnrollBtn.textContent = '+ Enroll Fingerprint';
+                if (statusOut) {
+                    statusOut.textContent = err?.message || 'Fingerprint enrollment cancelled';
+                }
+            } finally {
+                deckEnrollBtn.disabled = false;
+            }
+        });
+    }
+
+    const onboarding = document.getElementById('sonic-onboarding-panel');
+    if (!onboarding || !supported) {
+        return;
+    }
+
+    const challengeUrl = onboarding.getAttribute('data-challenge-url') || '/remote/biometrics/challenge';
+    const verifyUrl = onboarding.getAttribute('data-verify-url') || '/remote/biometrics/verify';
+    const remoteCode = onboarding.getAttribute('data-remote-code') || '';
+
+    const setBiometricMessage = (msg, isError = false) => {
+        if (!enrollStatus) {
+            return;
+        }
+        enrollStatus.textContent = msg;
+        enrollStatus.classList.remove('hidden', 'text-plum', 'text-terracotta');
+        enrollStatus.classList.add(isError ? 'text-terracotta' : 'text-plum');
+    };
+
+    enrollRegisterBtn?.addEventListener('click', async () => {
+        const nameInput = document.getElementById('register_name');
+        const displayName = (nameInput?.value || '').trim() || `SONIC-ZK ${remoteCode}`;
+        try {
+            enrollRegisterBtn.disabled = true;
+            setBiometricMessage('Prompting device fingerprint sensor...');
+            const fp = await createPlatformFingerprintCredential(challengeUrl, displayName, csrfToken);
+            document.getElementById('register_fp_credential_id').value = fp.credentialId;
+            document.getElementById('register_fp_public_key').value = fp.publicKey;
+            document.getElementById('register_fp_device_label').value = fp.deviceLabel;
+            enrollRegisterBtn.textContent = '✓ Fingerprint Captured';
+            setBiometricMessage('New device fingerprint captured. Submit the form below to register & enter your account.');
+            playSpatialTone(0, 740, 0.15, settings.eyewearVolume);
+        } catch (err) {
+            setBiometricMessage(err?.message || 'Fingerprint capture cancelled — you can still register with Name + PIN.', true);
+        } finally {
+            enrollRegisterBtn.disabled = false;
+        }
+    });
+
+    document.querySelectorAll('[data-webauthn-signin-trigger]').forEach((trigger) => {
+        trigger.addEventListener('click', async () => {
+            const emailVal = (document.getElementById('signin_email')?.value || document.getElementById('register_email')?.value || '').trim();
+            try {
+                trigger.disabled = true;
+                setBiometricMessage('Requesting registered device fingerprint...');
+                const challengeRes = await fetch(challengeUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        email: emailVal || null,
+                        remote_code: remoteCode,
+                    }),
+                });
+                const challengeData = await challengeRes.json();
+                if (!challengeRes.ok || !challengeData.challenge) {
+                    throw new Error(challengeData.message || 'Unable to start fingerprint sign-in.');
+                }
+
+                const allowCredentials = (challengeData.allow_credentials || []).map((item) => ({
+                    type: 'public-key',
+                    id: base64UrlToUint8Array(item.id),
+                }));
+
+                const assertion = await navigator.credentials.get({
+                    publicKey: {
+                        challenge: base64UrlToUint8Array(challengeData.challenge),
+                        timeout: challengeData.timeout || 60000,
+                        rpId: window.location.hostname,
+                        userVerification: 'required',
+                        ...(allowCredentials.length > 0 ? { allowCredentials } : {}),
+                    },
+                });
+
+                if (!assertion || !assertion.response) {
+                    throw new Error('No fingerprint assertion returned by device.');
+                }
+
+                const verifyRes = await fetch(verifyUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        challenge: challengeData.challenge,
+                        credential_id: bufferToBase64Url(assertion.rawId),
+                        client_data_json: bufferToBase64Url(assertion.response.clientDataJSON),
+                        authenticator_data: bufferToBase64Url(assertion.response.authenticatorData),
+                        signature: bufferToBase64Url(assertion.response.signature),
+                        remote_code: remoteCode,
+                    }),
+                });
+                const verifyData = await verifyRes.json();
+                if (!verifyRes.ok || !verifyData.ok) {
+                    throw new Error(verifyData.message || 'Registered fingerprint did not match any Bank SONIC-ZK account.');
+                }
+
+                playSpatialTone(0, 880, 0.16, settings.eyewearVolume);
+                window.location.assign(verifyData.redirect || '/');
+            } catch (err) {
+                setBiometricMessage(err?.message || 'Fingerprint verification cancelled or not registered.', true);
+            } finally {
+                trigger.disabled = false;
+            }
+        });
+    });
 }
 
 function initRemoteDeck(settings, dirMeta) {
@@ -413,7 +959,6 @@ function initRemoteDeck(settings, dirMeta) {
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const commandUrl = deck.getAttribute('data-command-url') || '/remote/command';
-    const qrUrl = deck.getAttribute('data-qr-url') || '/remote/qr-pass';
     const paddleStatus = document.getElementById('remote-paddle-status');
     const remoteZoneInput = document.getElementById('remote_zone_input');
     const sessionZoneInput = document.getElementById('session_zone_input');
@@ -441,43 +986,6 @@ function initRemoteDeck(settings, dirMeta) {
         }
     };
 
-    const loadQrPass = async () => {
-        const svgBox = document.getElementById('remote-qr-svg');
-        const qrStatus = document.getElementById('remote-qr-status');
-        if (!svgBox) {
-            return;
-        }
-        svgBox.textContent = 'Generating QR...';
-        try {
-            const res = await fetch(qrUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                },
-                body: JSON.stringify({}),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.qr_payload) {
-                svgBox.textContent = data.message || 'Unable to generate QR';
-                return;
-            }
-            const svg = await QRCode.toString(data.qr_payload, {
-                type: 'svg',
-                margin: 1,
-                color: { dark: '#1B1718', light: '#FFFFFF' },
-            });
-            svgBox.innerHTML = svg;
-            if (qrStatus) {
-                qrStatus.textContent = 'QR pass active for 5 minutes — scan from Bank SONIC-ZK /login camera.';
-            }
-            playSpatialTone(0, 659.25, 0.14, settings.eyewearVolume);
-        } catch {
-            svgBox.textContent = 'QR generation failed.';
-        }
-    };
-
     const activateMode = (mode) => {
         deck.querySelectorAll('[data-remote-mode-btn]').forEach((btn) => {
             const active = btn.getAttribute('data-remote-mode-btn') === mode;
@@ -489,9 +997,6 @@ function initRemoteDeck(settings, dirMeta) {
             panel.classList.toggle('hidden', panel.getAttribute('data-remote-panel') !== mode);
         });
         postCommand({ action: 'mode', mode });
-        if (mode === 'qr') {
-            loadQrPass();
-        }
     };
 
     deck.querySelectorAll('[data-remote-mode-btn]').forEach((btn) => {
@@ -499,12 +1004,6 @@ function initRemoteDeck(settings, dirMeta) {
             activateMode(btn.getAttribute('data-remote-mode-btn') || 'transfer');
         });
     });
-
-    document.getElementById('refresh-remote-qr-btn')?.addEventListener('click', loadQrPass);
-
-    if (deck.getAttribute('data-remote-mode') === 'qr') {
-        loadQrPass();
-    }
 
     const selectPaddle = (zone) => {
         if (remoteZoneInput) {

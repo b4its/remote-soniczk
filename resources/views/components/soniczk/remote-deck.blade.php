@@ -26,7 +26,8 @@
 <div
     id="sonic-remote-deck"
     data-command-url="{{ route('remote.command') }}"
-    data-qr-url="{{ route('remote.qr-pass') }}"
+    data-enroll-url="{{ route('remote.biometrics.enroll') }}"
+    data-challenge-url="{{ route('remote.biometrics.challenge') }}"
     data-snapshot-url="{{ route('remote.snapshot') }}"
     data-selected-zone="{{ $selectedZone }}"
     data-remote-mode="{{ $remoteMode }}"
@@ -35,10 +36,13 @@
     {{-- Top Remote Status Bar --}}
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-obsidian-border pb-4">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <span class="h-2 w-2 rounded-full bg-plum-soft"></span>
                 <span class="font-mono text-[10px] tracking-[0.1em] text-plum-soft uppercase">
                     LINKED · {{ $bankUser['customer_code'] ?? 'BANK SONIC-ZK' }}
+                </span>
+                <span class="border border-obsidian-border bg-obsidian-panel px-1.5 py-0.5 font-mono text-[10px] text-paper/75">
+                    {{ $state['remote_code'] }}
                 </span>
             </div>
             <p class="mt-1 text-sm font-semibold text-paper">
@@ -47,10 +51,19 @@
             <p class="font-mono text-xs text-paper/70">
                 {{ $primaryAccount['account_name'] ?? 'Primary Checking' }} ·
                 <span id="remote-live-balance">{{ $bankUser['formatted_total_balance'] ?? 'Rp 0' }}</span>
+                · <span id="remote-fingerprint-count" data-count="{{ (int) ($bankUser['fingerprint_count'] ?? 0) }}">Biometrics: {{ (int) ($bankUser['fingerprint_count'] ?? 0) }}</span>
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <button
+                type="button"
+                id="remote-enroll-fingerprint-btn"
+                data-user-label="{{ $bankUser['name'] ?? 'SONIC-ZK Customer' }}"
+                class="hidden border border-obsidian-border bg-obsidian-panel px-2.5 py-1.5 font-mono text-[10px] text-plum-soft uppercase transition-colors hover:border-plum-soft hover:text-paper"
+            >
+                + Enroll Fingerprint
+            </button>
             <form method="POST" action="{{ route('remote.command') }}">
                 @csrf
                 <input type="hidden" name="action" value="toggle_privacy_shield">
@@ -77,7 +90,7 @@
     </div>
 
     {{-- Remote Mode Selector --}}
-    <div class="grid grid-cols-3 border border-obsidian-border bg-obsidian-panel font-mono text-[10px] tracking-[0.08em] uppercase" role="tablist" aria-label="Remote modes">
+    <div class="grid grid-cols-2 border border-obsidian-border bg-obsidian-panel font-mono text-[10px] tracking-[0.08em] uppercase" role="tablist" aria-label="Remote modes">
         <button
             type="button"
             data-remote-mode-btn="transfer"
@@ -91,13 +104,6 @@
             class="py-2 transition-colors {{ $remoteMode === 'authorize' ? 'bg-plum text-paper' : 'text-paper/65 hover:text-paper' }}"
         >
             02 Auth ({{ count($pendingTransfers) }})
-        </button>
-        <button
-            type="button"
-            data-remote-mode-btn="qr"
-            class="py-2 transition-colors {{ $remoteMode === 'qr' ? 'bg-plum text-paper' : 'text-paper/65 hover:text-paper' }}"
-        >
-            03 QR Login
         </button>
     </div>
 
@@ -190,17 +196,17 @@
             <form method="POST" action="{{ route('remote.transfers.authorize', $activePending['id']) }}" class="space-y-3">
                 @csrf
                 <div>
-                    <label for="remote_pin_input" class="sonic-label block text-paper/70">6-DIGIT BANK PIN</label>
-                    <input
+                    <label for="remote_pin_input" class="sonic-label block text-paper/70 mb-1.5">6-DIGIT BANK PIN</label>
+                    <x-soniczk.secret-input
                         id="remote_pin_input"
-                        type="password"
                         name="pin"
                         inputmode="numeric"
                         maxlength="6"
-                        required
+                        :required="true"
+                        theme="dark"
                         placeholder="••••••"
-                        class="mt-1.5 w-full border border-obsidian-border bg-obsidian-panel px-4 py-2.5 text-center font-mono text-base tracking-[0.45em] text-paper focus:border-plum-soft focus:outline-none"
-                    >
+                        input-class="text-center font-mono text-base tracking-[0.45em]"
+                    />
                 </div>
                 <button
                     type="submit"
@@ -226,30 +232,6 @@
                 No pending transfers on Bank SONIC-ZK. Stage one from <strong class="text-paper">01 Transfer</strong> or in the Bank web app.
             </div>
         @endif
-    </div>
-
-    {{-- Mode 03: Scannable QR Login Pass --}}
-    <div data-remote-panel="qr" class="{{ $remoteMode === 'qr' ? '' : 'hidden' }} space-y-4">
-        <div class="border border-obsidian-border bg-obsidian-panel p-4 text-center space-y-3">
-            <p class="font-mono text-[10px] tracking-[0.08em] text-plum-soft uppercase">
-                CAMERA QR LOGIN PASS · BANK SONIC-ZK
-            </p>
-            <div class="mx-auto flex h-48 w-48 items-center justify-center bg-paper p-3">
-                <div id="remote-qr-svg" class="h-full w-full flex items-center justify-center text-ink font-mono text-[10px]">
-                    Generating QR...
-                </div>
-            </div>
-            <p id="remote-qr-status" class="font-mono text-[10px] text-paper/70">
-                Open {{ $bankPublicUrl }}/login and scan this QR pass with camera.
-            </p>
-            <button
-                type="button"
-                id="refresh-remote-qr-btn"
-                class="border border-obsidian-border bg-obsidian px-4 py-2 font-mono text-[10px] text-plum-soft uppercase transition-colors hover:border-plum-soft hover:text-paper"
-            >
-                Generate Fresh QR Pass ↻
-            </button>
-        </div>
     </div>
 
     {{-- Physical 3-Button Remote Control Pad: KIRI · TENGAH · KANAN --}}

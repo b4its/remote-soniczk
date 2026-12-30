@@ -17,12 +17,14 @@ function mockBankSnapshot(bool $shielded = false, array $pendingTransfers = []):
             'clicker_volume' => 50,
             'spatial_direction' => 'center',
             'auth_method' => 'pin',
+            'fingerprint_count' => 1,
             'total_balance' => 24_750_000,
             'formatted_total_balance' => $shielded ? 'Rp ••••••••' : 'Rp 24.750.000',
         ],
         'device' => [
             'id' => 1,
             'device_name' => 'SONIC-ZK Remote',
+            'remote_code' => 'RMT-XYZ999',
             'last_command' => 'paired',
         ],
         'accounts' => [
@@ -65,7 +67,17 @@ function mockBankSnapshot(bool $shielded = false, array $pendingTransfers = []):
     ];
 }
 
-it('pairs via code, displays the Kiri Tengah Kanan remote deck, cycles recipients, and toggles privacy shield', function (): void {
+it('shows camera QR scanner, unique remote code, and registration with optional fingerprint when unlinked', function (): void {
+    $this->get(route('app.ready'))
+        ->assertOk()
+        ->assertSee('Open Camera to Scan QR')
+        ->assertSee('RMT-')
+        ->assertSee('FIRST-TIME REMOTE REGISTRATION')
+        ->assertSee('6-DIGIT PIN')
+        ->assertSee('FINGERPRINT BIOMETRICS (OPTIONAL)');
+});
+
+it('pairs via scanned banksonic QR payload, displays Kiri Tengah Kanan remote deck, cycles recipients, and toggles privacy shield', function (): void {
     Http::fake([
         '*/api/remote/pair-code' => Http::response([
             'token' => 'remote-token-xyz',
@@ -77,21 +89,25 @@ it('pairs via code, displays the Kiri Tengah Kanan remote deck, cycles recipient
         '*/api/remote/command' => Http::response([
             'snapshot' => mockBankSnapshot(shielded: true),
         ], 200),
-        '*/api/remote/qr-pass' => Http::response([
-            'qr_token' => 'qr-abc',
-            'qr_payload' => 'soniczk-qr:qr-abc',
-            'expires_in_seconds' => 300,
-        ], 200),
     ]);
 
     $token = 'soniczk-remote-flow-token';
 
     $this->withSession(['_token' => $token])
-        ->post(route('remote.pair.code'), [
+        ->postJson(route('remote.pair.code'), [
             '_token' => $token,
-            'pairing_code' => '7A4K9P',
+            'pairing_code' => 'banksonic-pair:7A4K9P',
+            'remote_code' => 'RMT-XYZ999',
         ])
-        ->assertRedirect(route('app.ready'));
+        ->assertOk()
+        ->assertJson(['ok' => true])
+        ->assertJsonPath('state.remote_code', 'RMT-XYZ999');
+
+    Http::assertSent(static function ($request): bool {
+        return str_ends_with($request->url(), '/api/remote/pair-code')
+            && $request['pairing_code'] === 'banksonic-pair:7A4K9P'
+            && $request['remote_code'] === 'RMT-XYZ999';
+    });
 
     $this->get(route('app.ready'))
         ->assertOk()
@@ -99,7 +115,9 @@ it('pairs via code, displays the Kiri Tengah Kanan remote deck, cycles recipient
         ->assertSee('TENGAH')
         ->assertSee('KANAN')
         ->assertSee('Siti Nurhaliza')
-        ->assertSee('Rp 24.750.000');
+        ->assertSee('Rp 24.750.000')
+        ->assertSee('RMT-XYZ999')
+        ->assertDontSee('03 QR Login');
 
     $this->withSession(['_token' => $token])
         ->postJson(route('remote.command'), [
@@ -116,13 +134,96 @@ it('pairs via code, displays the Kiri Tengah Kanan remote deck, cycles recipient
         ])
         ->assertOk()
         ->assertJsonPath('state.bank_snapshot.user.privacy_shield', true);
+});
+
+it('registers a first-time user with Name, 6-digit PIN, and optional fingerprint credential into an active session', function (): void {
+    Http::fake([
+        '*/api/remote/register' => Http::response([
+            'token' => 'registered-remote-token',
+            'snapshot' => mockBankSnapshot(),
+        ], 201),
+    ]);
+
+    $token = 'soniczk-register-token';
 
     $this->withSession(['_token' => $token])
-        ->postJson(route('remote.qr-pass'), [
+        ->post(route('remote.register'), [
             '_token' => $token,
+            'name' => 'Budi Santoso',
+            'pin' => '654321',
+            'remote_code' => 'RMT-FIRST1',
+            'fingerprint_credential_id' => 'cred-fp-123',
+            'fingerprint_public_key' => 'cHViLWtleQ==',
+            'fingerprint_device_label' => 'Laptop Sensor',
+        ])
+        ->assertRedirect(route('app.ready'));
+
+    Http::assertSent(static function ($request): bool {
+        return str_ends_with($request->url(), '/api/remote/register')
+            && $request['name'] === 'Budi Santoso'
+            && $request['pin'] === '654321'
+            && $request['remote_code'] === 'RMT-FIRST1'
+            && $request['fingerprint_credential_id'] === 'cred-fp-123';
+    });
+});
+
+it('authenticates via registered fingerprint biometrics and enrolls additional device fingerprint', function (): void {
+    Http::fake([
+        '*/api/remote/biometrics/challenge' => Http::response([
+            'challenge' => 'bio-challenge-001',
+            'timeout' => 60000,
+            'allow_credentials' => [
+                ['type' => 'public-key', 'id' => 'cred-existing-1'],
+            ],
+        ], 200),
+        '*/api/remote/biometrics/verify' => Http::response([
+            'token' => 'biometric-session-token',
+            'snapshot' => mockBankSnapshot(),
+        ], 200),
+        '*/api/remote/biometrics/enroll' => Http::response([
+            'enrolled' => true,
+            'snapshot' => mockBankSnapshot(),
+        ], 200),
+    ]);
+
+    $token = 'soniczk-biometric-token';
+
+    $this->withSession(['_token' => $token])
+        ->postJson(route('remote.biometrics.challenge'), [
+            '_token' => $token,
+            'remote_code' => 'RMT-XYZ999',
         ])
         ->assertOk()
-        ->assertJson(['qr_payload' => 'soniczk-qr:qr-abc']);
+        ->assertJson([
+            'challenge' => 'bio-challenge-001',
+        ]);
+
+    $this->withSession(['_token' => $token])
+        ->postJson(route('remote.biometrics.verify'), [
+            '_token' => $token,
+            'challenge' => 'bio-challenge-001',
+            'credential_id' => 'cred-existing-1',
+            'client_data_json' => 'e30',
+            'authenticator_data' => 'AQ',
+            'signature' => 'AQ',
+            'remote_code' => 'RMT-XYZ999',
+        ])
+        ->assertOk()
+        ->assertJson(['ok' => true])
+        ->assertJsonPath('state.bank_linked', true);
+
+    $this->withSession(['_token' => $token])
+        ->postJson(route('remote.biometrics.enroll'), [
+            '_token' => $token,
+            'credential_id' => 'cred-extra-2',
+            'public_key' => 'cHViLWV4dHJh',
+            'device_label' => 'Phone Sensor',
+        ])
+        ->assertOk()
+        ->assertJson([
+            'ok' => true,
+            'enrolled' => true,
+        ]);
 });
 
 it('initiates and authorizes a real bank transfer through the remote flow and renders bank receipt', function (): void {
