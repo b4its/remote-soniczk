@@ -64,11 +64,10 @@
             </button>
             <a
                 href="{{ route('remote.open-bank', ['target' => 'dashboard']) }}"
-                target="_blank"
-                rel="noopener noreferrer"
+                title="Redirect directly to {{ $bankPublicUrl }}/dashboard"
                 class="bg-plum px-3.5 py-1.5 font-mono text-[10px] text-paper uppercase transition-colors hover:bg-plum-hover"
             >
-                Open Auto-Logged Bank ↗
+                Open Bank →
             </a>
         </div>
     </div>
@@ -99,27 +98,21 @@
         <div class="flex flex-wrap gap-1.5 font-mono text-[10px] uppercase">
             <a
                 href="{{ route('remote.open-bank', ['target' => 'transfers']) }}"
-                target="_blank"
-                rel="noopener noreferrer"
                 class="border border-hairline bg-paper px-2.5 py-1.5 text-ink transition-colors hover:border-plum hover:text-plum"
             >
-                Transfer Page ↗
+                Transfer Page →
             </a>
             <a
                 href="{{ route('remote.open-bank', ['target' => 'accounts']) }}"
-                target="_blank"
-                rel="noopener noreferrer"
                 class="border border-hairline bg-paper px-2.5 py-1.5 text-ink transition-colors hover:border-plum hover:text-plum"
             >
-                Vaults ↗
+                Vaults →
             </a>
             <a
                 href="{{ route('remote.open-bank', ['target' => 'transactions']) }}"
-                target="_blank"
-                rel="noopener noreferrer"
                 class="border border-hairline bg-paper px-2.5 py-1.5 text-ink transition-colors hover:border-plum hover:text-plum"
             >
-                Full Ledger ↗
+                Full Ledger →
             </a>
         </div>
     </div>

@@ -17,7 +17,14 @@
                     Preferences
                 </a>
                 @if ($state['bank_linked'])
-                    <span class="border border-lavender-border bg-lavender px-2.5 py-1 font-mono text-[10px] text-plum uppercase">
+                    <a
+                        href="{{ route('remote.open-bank') }}"
+                        title="Redirect directly to {{ $bankPublicUrl }}"
+                        class="border border-plum bg-plum px-3 py-1.5 font-mono text-[10px] text-paper uppercase transition-colors hover:bg-plum-hover"
+                    >
+                        Bank →
+                    </a>
+                    <span class="hidden sm:inline-block border border-lavender-border bg-lavender px-2.5 py-1 font-mono text-[10px] text-plum uppercase">
                         BANK LINKED
                     </span>
                 @else

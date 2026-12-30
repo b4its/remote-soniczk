@@ -18,18 +18,35 @@ use Illuminate\Http\Request;
  */
 final class MobileAppController extends Controller
 {
-    public function ready(Request $request, BankSonicBridge $bridge): View
+    public function ready(Request $request, BankSonicBridge $bridge): View|RedirectResponse
     {
         $manager = new SonicZkState($request->session());
 
         if ($request->filled('pair')) {
             $code = strtoupper(trim((string) $request->query('pair')));
+            $state = $manager->all();
+
+            if ($state['bank_token'] !== null) {
+                $bridge->disconnect($state['bank_token']);
+            }
+
             try {
-                $paired = $bridge->pairWithCode($code);
+                $paired = $bridge->pairWithCode(
+                    code: $code,
+                    deviceName: 'SONIC-ZK Linked Remote',
+                    remoteCode: $state['remote_code'],
+                );
+                $manager->setSelectedRecipientIndex(0);
+                $manager->setActiveBankTransfer(null);
                 $manager->setBankConnection($paired['token'], $paired['snapshot']);
-                $request->session()->flash('status', 'Remote paired with Bank SONIC-ZK.');
+
+                return redirect()
+                    ->route('app.ready')
+                    ->with('status', 'Remote paired automatically from Bank SONIC-ZK.');
             } catch (BankBridgeException $exception) {
-                $request->session()->flash('error', $exception->getMessage());
+                return redirect()
+                    ->route('app.ready')
+                    ->with('error', $exception->getMessage());
             }
         }
 

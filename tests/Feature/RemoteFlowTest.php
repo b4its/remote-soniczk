@@ -343,7 +343,7 @@ it('quick logs into pre-seeded test accounts and switches active remote account 
         ->assertSee('QUICK SWITCH (TEST · PIN 123456)')
         ->assertSee('LIVE BANK SONIC-ZK PREVIEW')
         ->assertSee('AUTO-CONNECTED')
-        ->assertSee('Open Auto-Logged Bank');
+        ->assertSee('Open Bank');
 
     $this->getJson(route('remote.open-bank', ['target' => 'dashboard']))
         ->assertOk()
@@ -368,6 +368,37 @@ it('quick logs into pre-seeded test accounts and switches active remote account 
     Http::assertSent(static function ($request): bool {
         return str_ends_with($request->url(), '/api/remote/disconnect');
     });
+});
+
+it('auto-connects when launched with ?pair=CODE from Bank SONIC-ZK and redirects cleanly back to Bank', function (): void {
+    Http::fake([
+        '*/api/remote/pair-code' => Http::response([
+            'token' => 'launched-pair-tok',
+            'snapshot' => mockBankSnapshot(),
+        ], 200),
+        '*/api/remote/snapshot' => Http::response([
+            'snapshot' => mockBankSnapshot(),
+        ], 200),
+        '*/api/remote/web-handoff' => Http::response([
+            'handoff_token' => 'sso-back-1',
+            'handoff_path' => '/remote/handoff/sso-back-1',
+            'target' => 'dashboard',
+            'expires_in_seconds' => 120,
+        ], 200),
+    ]);
+
+    $this->get(route('app.ready', ['pair' => 'BANK99']))
+        ->assertRedirect(route('app.ready'));
+
+    $this->get(route('app.ready'))
+        ->assertOk()
+        ->assertSee('Raka Pratama')
+        ->assertSee(route('remote.open-bank'), false);
+
+    $expectedBankUrl = rtrim((string) config('services.banksonic.public_url'), '/').'/remote/handoff/sso-back-1';
+
+    $this->get(route('remote.open-bank'))
+        ->assertRedirect($expectedBankUrl);
 });
 
 it('initiates and authorizes a real bank transfer through the remote flow and renders bank receipt', function (): void {

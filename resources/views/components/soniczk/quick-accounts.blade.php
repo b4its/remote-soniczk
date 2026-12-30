@@ -38,11 +38,9 @@
             <span class="sonic-label text-ink-muted">QUICK TEST ACCOUNTS (PIN: 123456)</span>
             <a
                 href="{{ $bankPublicUrl }}"
-                target="_blank"
-                rel="noopener noreferrer"
                 class="font-mono text-[11px] text-plum uppercase hover:underline underline-offset-4"
             >
-                Open Bank SONIC-ZK ↗
+                Open Bank SONIC-ZK →
             </a>
         </div>
 
