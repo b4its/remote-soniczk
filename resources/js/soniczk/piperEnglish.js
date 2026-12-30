@@ -1,5 +1,5 @@
-const MODEL_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx';
-const CONFIG_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx.json';
+const MODEL_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx';
+const CONFIG_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json';
 const ORT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js';
 const ORT_WASM_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
 const PHONEMIZE_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js';
@@ -40,7 +40,7 @@ async function readOpfsFile(filename) {
             return null;
         }
         const root = await navigator.storage.getDirectory();
-        const dir = await root.getDirectoryHandle('piper-id', { create: true });
+        const dir = await root.getDirectoryHandle('piper-en', { create: true });
         const handle = await dir.getFileHandle(filename);
         const file = await handle.getFile();
         return await file.arrayBuffer();
@@ -55,7 +55,7 @@ async function writeOpfsFile(filename, buffer) {
             return;
         }
         const root = await navigator.storage.getDirectory();
-        const dir = await root.getDirectoryHandle('piper-id', { create: true });
+        const dir = await root.getDirectoryHandle('piper-en', { create: true });
         const handle = await dir.getFileHandle(filename, { create: true });
         const writable = await handle.createWritable();
         await writable.write(buffer);
@@ -131,8 +131,8 @@ async function ensureModelLoaded() {
         sessionPromise = (async () => {
             await ensureRuntimesLoaded();
             const [configBuf, modelBuf] = await Promise.all([
-                fetchCachedAsset(CONFIG_URL, 'id_ID-news_tts-medium.onnx.json'),
-                fetchCachedAsset(MODEL_URL, 'id_ID-news_tts-medium.onnx'),
+                fetchCachedAsset(CONFIG_URL, 'en_US-ryan-medium.onnx.json'),
+                fetchCachedAsset(MODEL_URL, 'en_US-ryan-medium.onnx'),
             ]);
             const config = JSON.parse(new TextDecoder().decode(configBuf));
             const session = await window.ort.InferenceSession.create(modelBuf);
@@ -145,7 +145,7 @@ async function ensureModelLoaded() {
     return sessionPromise;
 }
 
-async function phonemizeIndonesian(text, espeakVoice = 'id') {
+async function phonemizeEnglish(text, espeakVoice = 'en-us') {
     await ensureRuntimesLoaded();
     return new Promise((resolve, reject) => {
         let resolved = false;
@@ -192,11 +192,11 @@ async function phonemizeIndonesian(text, espeakVoice = 'id') {
     });
 }
 
-export function warmUpPiperIndonesian() {
+export function warmUpPiperEnglish() {
     ensureModelLoaded().catch(() => {});
 }
 
-export function synthesizePiperIndonesian(text) {
+export function synthesizePiperEnglish(text) {
     const clean = String(text || '').trim();
     if (!clean) {
         return Promise.resolve(null);
@@ -205,7 +205,7 @@ export function synthesizePiperIndonesian(text) {
     const task = inferenceQueue.then(async () => {
         const { config, session } = await ensureModelLoaded();
         const ort = window.ort;
-        const phonemeIds = await phonemizeIndonesian(clean, config?.espeak?.voice || 'id');
+        const phonemeIds = await phonemizeEnglish(clean, config?.espeak?.voice || 'en-us');
         if (!Array.isArray(phonemeIds) || phonemeIds.length === 0) {
             return null;
         }

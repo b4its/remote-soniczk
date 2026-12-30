@@ -5,17 +5,17 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
-it('synthesizes Indonesian TTS with Azure id-ID-Ardi:DragonHDLatestNeural or falls back cleanly when key is missing', function (): void {
+it('synthesizes English TTS with Azure en-US-Andrew:DragonHDLatestNeural or falls back cleanly when key is missing', function (): void {
     Cache::flush();
     config([
         'services.azure_speech.key' => '',
-        'services.azure_speech.voice' => 'id-ID-Ardi:DragonHDLatestNeural',
+        'services.azure_speech.voice' => 'en-US-Andrew:DragonHDLatestNeural',
     ]);
 
     Http::fake([
         '*/api/tts' => Http::response([
             'fallback' => true,
-            'mode' => 'free_neural_id',
+            'mode' => 'free_neural_en',
         ], 200),
         'https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1' => Http::response('SONICZK-MP3', 200, [
             'Content-Type' => 'audio/mpeg',
@@ -27,13 +27,13 @@ it('synthesizes Indonesian TTS with Azure id-ID-Ardi:DragonHDLatestNeural or fal
     $this->withSession(['_token' => $token])
         ->postJson(route('tts.synthesize'), [
             '_token' => $token,
-            'text' => 'Tombol kanan: Transfer',
+            'text' => 'Right button: Transfer',
         ])
         ->assertOk()
         ->assertJson([
             'fallback' => true,
-            'mode' => 'free_neural_id',
-            'lang' => 'id-ID',
+            'mode' => 'free_neural_en',
+            'lang' => 'en-US',
         ]);
 
     config([
@@ -44,16 +44,16 @@ it('synthesizes Indonesian TTS with Azure id-ID-Ardi:DragonHDLatestNeural or fal
     $okResp = $this->withSession(['_token' => $token])
         ->post(route('tts.synthesize'), [
             '_token' => $token,
-            'text' => 'Tombol kanan: Transfer',
+            'text' => 'Right button: Transfer',
         ])
         ->assertOk()
         ->assertHeader('Content-Type', 'audio/mpeg')
-        ->assertHeader('X-TTS-Voice', 'id-ID-Ardi:DragonHDLatestNeural');
+        ->assertHeader('X-TTS-Voice', 'en-US-Andrew:DragonHDLatestNeural');
 
     expect($okResp->getContent())->toBe('SONICZK-MP3');
 
     Http::assertSent(static function ($request): bool {
         return $request->url() === 'https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1'
-            && str_contains($request->body(), 'id-ID-Ardi:DragonHDLatestNeural');
+            && str_contains($request->body(), 'en-US-Andrew:DragonHDLatestNeural');
     });
 });

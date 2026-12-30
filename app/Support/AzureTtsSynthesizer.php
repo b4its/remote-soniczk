@@ -9,12 +9,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Synthesizes Indonesian accessibility TTS audio using Microsoft Azure Speech
- * voice id-ID-Ardi:DragonHDLatestNeural (directly or via connected Bank API).
+ * Synthesizes English accessibility TTS audio using Microsoft Azure Speech
+ * voice en-US-Andrew:DragonHDLatestNeural (directly or via connected Bank API).
  */
 final class AzureTtsSynthesizer
 {
-    public const string DEFAULT_VOICE = 'id-ID-Ardi:DragonHDLatestNeural';
+    public const string DEFAULT_VOICE = 'en-US-Andrew:DragonHDLatestNeural';
 
     public function isConfigured(): bool
     {
@@ -62,7 +62,7 @@ final class AzureTtsSynthesizer
     private function callAzureDirect(string $text, string $key, string $region, string $voice): ?string
     {
         $escaped = htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-        $ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="id-ID">'
+        $ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">'
             .'<voice name="'.htmlspecialchars($voice, ENT_XML1 | ENT_QUOTES, 'UTF-8').'">'
             .$escaped
             .'</voice>'

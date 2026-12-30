@@ -43,7 +43,7 @@ return [
     'azure_speech' => [
         'key' => env('AZURE_SPEECH_KEY'),
         'region' => env('AZURE_SPEECH_REGION', 'southeastasia'),
-        'voice' => env('AZURE_SPEECH_VOICE', 'id-ID-Ardi:DragonHDLatestNeural'),
+        'voice' => env('AZURE_SPEECH_VOICE', 'en-US-Andrew:DragonHDLatestNeural'),
     ],
 
 ];

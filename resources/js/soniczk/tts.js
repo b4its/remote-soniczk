@@ -1,4 +1,4 @@
-import { synthesizePiperIndonesian, warmUpPiperIndonesian } from './piperIndonesian';
+import { synthesizePiperEnglish, warmUpPiperEnglish } from './piperEnglish';
 
 let activeAbortController = null;
 let activeAudio = null;
@@ -20,17 +20,18 @@ function sanitizeSpeechText(raw) {
         .replace(/<-+|-+>/g, ' ')
         .replace(/[←→↗◀▶●•↻✓✕]/g, ' ')
         .replace(/\bSONIC-ZK\b/gi, 'Sonik Z K')
-        .replace(/\b30D INFLOW\b/gi, 'Pemasukan 30 hari')
-        .replace(/\b30D OUTFLOW\b/gi, 'Pengeluaran 30 hari')
-        .replace(/Rp\s*•+/g, 'saldo disembunyikan');
+        .replace(/\b30D INFLOW\b/gi, '30-day inflow')
+        .replace(/\b30D OUTFLOW\b/gi, '30-day outflow')
+        .replace(/Rp\s*•+/g, 'balance hidden');
 
     text = text.replace(/([+-]?)\s*Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)\b/gi, (_m, sign, num) => {
-        const cleanDigits = num.replace(/\./g, '');
+        const numeric = Number(num.replace(/\./g, ''));
+        const formatted = Number.isFinite(numeric) ? numeric.toLocaleString('en-US') : num.replace(/\./g, '');
         const prefix = sign === '+' ? 'plus ' : sign === '-' ? 'minus ' : '';
-        return `${prefix}${cleanDigits} rupiah`;
+        return `${prefix}${formatted} rupiah`;
     });
 
-    text = text.replace(/\b(\d+)\s*K\b/gi, '$1 ribu rupiah');
+    text = text.replace(/\b(\d+)\s*K\b/gi, '$1 thousand rupiah');
 
     return text.replace(/\s+/g, ' ').trim().slice(0, 360);
 }
@@ -40,7 +41,7 @@ function resolveTtsConfig() {
     return {
         azureEnabled: dataset.ttsAzure === '1',
         ttsUrl: dataset.ttsUrl || '/tts',
-        ttsVoice: dataset.ttsVoice || 'id-ID-Ardi:DragonHDLatestNeural',
+        ttsVoice: dataset.ttsVoice || 'en-US-Andrew:DragonHDLatestNeural',
         csrfToken: document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
     };
 }
@@ -65,28 +66,27 @@ function stopCurrentSpeech() {
     }
 }
 
-function getIndonesianVoiceDetails() {
+function getEnglishVoiceDetails() {
     if (!('speechSynthesis' in window)) {
         return { voice: null, isNaturalMale: false, totalVoices: 0 };
     }
 
     const voices = window.speechSynthesis.getVoices() || [];
-    const idVoices = voices.filter((v) => /^id([_-]|$)/i.test(v.lang || ''));
-    if (idVoices.length === 0) {
+    const enVoices = voices.filter((v) => /^en([_-]|$)/i.test(v.lang || ''));
+    if (enVoices.length === 0) {
         return { voice: null, isNaturalMale: false, totalVoices: voices.length };
     }
 
     const ranked = [
-        idVoices.find((v) => /microsoft.*ardi.*natural/i.test(v.name)),
-        idVoices.find((v) => /ardi/i.test(v.name)),
-        idVoices.find((v) => /andika|damar|pria|male/i.test(v.name)),
-        idVoices.find((v) => /natural|neural|online/i.test(v.name)),
-        idVoices.find((v) => /google/i.test(v.name)),
-        idVoices[0],
+        enVoices.find((v) => /microsoft.*(andrew|ryan|guy|brian).*natural/i.test(v.name)),
+        enVoices.find((v) => /(andrew|ryan|guy|brian|daniel|alex)/i.test(v.name)),
+        enVoices.find((v) => /natural|neural|online/i.test(v.name)),
+        enVoices.find((v) => /google/i.test(v.name)),
+        enVoices[0],
     ].filter(Boolean);
 
     const picked = ranked[0] || null;
-    const isNaturalMale = Boolean(picked && /ardi|andika|damar|pria|male/i.test(picked.name));
+    const isNaturalMale = Boolean(picked && /andrew|ryan|guy|brian|daniel|alex|male/i.test(picked.name));
 
     return { voice: picked, isNaturalMale, totalVoices: voices.length };
 }
@@ -95,7 +95,7 @@ function speakSynchronouslyWebSpeech(text, volumePercent = 65) {
     if (!('speechSynthesis' in window)) {
         return false;
     }
-    const { voice, isNaturalMale } = getIndonesianVoiceDetails();
+    const { voice, isNaturalMale } = getEnglishVoiceDetails();
 
     try {
         window.speechSynthesis.cancel();
@@ -103,9 +103,9 @@ function speakSynchronouslyWebSpeech(text, volumePercent = 65) {
         if (voice) {
             utterance.voice = voice;
         }
-        utterance.lang = 'id-ID';
+        utterance.lang = voice?.lang || 'en-US';
         utterance.rate = 1.0;
-        utterance.pitch = voice ? (isNaturalMale ? 1.0 : 0.9) : 0.94;
+        utterance.pitch = voice ? (isNaturalMale ? 1.0 : 0.94) : 0.96;
         utterance.volume = Math.max(0, Math.min(1, Number(volumePercent) / 100));
         window.speechSynthesis.speak(utterance);
         return true;
@@ -221,22 +221,22 @@ export async function speakTts(rawText, volumePercent = 65, panValue = 0) {
         }
     }
 
-    // 3. Free Mode Tier A: Instant synchronous native Indonesian voice (Edge Ardi Natural / Android / iOS / Windows).
-    const { voice: nativeIdVoice } = getIndonesianVoiceDetails();
-    if (nativeIdVoice !== null) {
+    // 3. Free Mode Tier A: Instant synchronous native English voice (Edge Natural / Android / iOS / Windows).
+    const { voice: nativeEnVoice } = getEnglishVoiceDetails();
+    if (nativeEnVoice !== null) {
         speakSynchronouslyWebSpeech(clean, vol);
         return;
     }
 
-    // 4. Free Mode Tier B: Browser lacks native Indonesian voice (e.g., Linux Chrome) -> free open-source Piper VITS Indonesian ONNX.
+    // 4. Free Mode Tier B: Browser lacks native English voice -> free open-source Piper VITS English ONNX.
     try {
-        const wavBlob = await synthesizePiperIndonesian(clean);
+        const wavBlob = await synthesizePiperEnglish(clean);
         if (requestId !== speechRequestCounter) {
             return;
         }
         if (wavBlob) {
             const objectUrl = cacheAudioBlob(clean, wavBlob);
-            playBlobAudio(objectUrl, vol, panValue, 0.94);
+            playBlobAudio(objectUrl, vol, panValue, 1.0);
             return;
         }
     } catch {
@@ -256,13 +256,13 @@ function resolveInputLabel(el) {
         labelText = label?.textContent || '';
     }
     if (!labelText) {
-        labelText = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('name') || 'isian';
+        labelText = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('name') || 'input';
     }
     const cleanLabel = sanitizeSpeechText(labelText);
     if (el.getAttribute('type') === 'password') {
-        return `Kolom rahasia, ${cleanLabel}`;
+        return `Secret field, ${cleanLabel}`;
     }
-    return `Kolom ${cleanLabel}`;
+    return `Field ${cleanLabel}`;
 }
 
 function extractTouchPhrase(target) {
@@ -282,7 +282,7 @@ function extractTouchPhrase(target) {
 
     if (interactive.hasAttribute('data-atm-btn')) {
         const dir = interactive.getAttribute('data-atm-btn') || '';
-        const dirWord = { left: 'Tombol kiri', center: 'Tombol tengah', right: 'Tombol kanan', reset: 'Reset menu utama' }[dir] || 'Tombol ATM';
+        const dirWord = { left: 'Left button', center: 'Center button', right: 'Right button', reset: 'Reset main menu' }[dir] || 'ATM button';
         const label = interactive.querySelector(`[data-atm-label="${dir}"]`)?.textContent || interactive.textContent || '';
         const pan = dir === 'left' ? -0.9 : dir === 'right' ? 0.9 : 0;
         return { text: sanitizeSpeechText(`${dirWord}: ${label}`), pan, el: interactive };
@@ -290,7 +290,7 @@ function extractTouchPhrase(target) {
 
     if (interactive.hasAttribute('data-remote-paddle')) {
         const dir = interactive.getAttribute('data-remote-paddle') || '';
-        const dirWord = { left: 'Tombol kiri', center: 'Tombol tengah', right: 'Tombol kanan' }[dir] || 'Tombol remote';
+        const dirWord = { left: 'Left button', center: 'Center button', right: 'Right button' }[dir] || 'Remote button';
         const label = interactive.querySelector(`[data-remote-paddle-label="${dir}"]`)?.textContent || '';
         const pan = dir === 'left' ? -0.9 : dir === 'right' ? 0.9 : 0;
         return { text: sanitizeSpeechText(`${dirWord}: ${label}`), pan, el: interactive };
@@ -298,7 +298,7 @@ function extractTouchPhrase(target) {
 
     if (interactive.hasAttribute('data-preview-atm-btn')) {
         const dir = interactive.getAttribute('data-preview-atm-btn') || '';
-        const dirWord = { left: 'Layar bank kiri', center: 'Layar bank tengah', right: 'Layar bank kanan' }[dir] || 'Layar bank';
+        const dirWord = { left: 'Bank preview left button', center: 'Bank preview center button', right: 'Bank preview right button' }[dir] || 'Bank preview button';
         const label = interactive.querySelector(`[data-preview-atm-label="${dir}"]`)?.textContent || '';
         const pan = dir === 'left' ? -0.9 : dir === 'right' ? 0.9 : 0;
         return { text: sanitizeSpeechText(`${dirWord}: ${label}`), pan, el: interactive };
@@ -364,13 +364,13 @@ export function initTouchToSpeak(getVolume) {
         refreshVoices();
     }
 
-    // Only pre-warm free Piper Indonesian ONNX model when OS lacks any Indonesian SpeechSynthesis voice (e.g. Linux Chrome).
+    // Only pre-warm free Piper English ONNX model when OS lacks any English SpeechSynthesis voice (e.g. headless Linux).
     const { azureEnabled } = resolveTtsConfig();
     if (!azureEnabled) {
         setTimeout(() => {
-            const { voice } = getIndonesianVoiceDetails();
+            const { voice } = getEnglishVoiceDetails();
             if (voicesLoadedFlag && voice === null) {
-                warmUpPiperIndonesian();
+                warmUpPiperEnglish();
             }
         }, 1200);
     }
@@ -440,7 +440,7 @@ export function initTouchToSpeak(getVolume) {
             actionEl.focus?.({ preventScroll: true });
 
             const { text, pan } = extractTouchPhrase(actionEl);
-            const spoken = text ? `${text}. Ketuk sekali lagi untuk memilih.` : 'Ketuk sekali lagi untuk memilih.';
+            const spoken = text ? `${text}. Tap once more to select.` : 'Tap once more to select.';
             const volume = typeof getVolume === 'function' ? getVolume() : 65;
             speakTts(spoken, volume, pan);
             return;
