@@ -39,6 +39,9 @@ final class MobileAppController extends Controller
             (string) $validated['auth_method'],
             (string) $validated['spatial_direction'],
             (bool) ($validated['ble_fallback'] ?? false),
+            (int) $validated['eyewear_volume'],
+            (bool) ($validated['clicker_enabled'] ?? false),
+            (int) $validated['clicker_volume'],
         );
 
         return redirect()

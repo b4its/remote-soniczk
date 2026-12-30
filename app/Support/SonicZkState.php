@@ -26,6 +26,9 @@ final class SonicZkState
      *     auth_method: string,
      *     spatial_direction: string,
      *     ble_fallback: bool,
+     *     eyewear_volume: int,
+     *     clicker_enabled: bool,
+     *     clicker_volume: int,
      *     selected_zone: string,
      *     nullifier: string,
      *     terminal_code: string,
@@ -41,12 +44,18 @@ final class SonicZkState
         $authMethod = is_string($stored['auth_method'] ?? null) ? $stored['auth_method'] : 'fingerprint';
         $spatialDirection = is_string($stored['spatial_direction'] ?? null) ? $stored['spatial_direction'] : 'center';
         $bleFallback = is_bool($stored['ble_fallback'] ?? null) ? $stored['ble_fallback'] : true;
+        $eyewearVolume = $this->clampVolume(is_int($stored['eyewear_volume'] ?? null) ? $stored['eyewear_volume'] : 65);
+        $clickerEnabled = is_bool($stored['clicker_enabled'] ?? null) ? $stored['clicker_enabled'] : true;
+        $clickerVolume = $this->clampVolume(is_int($stored['clicker_volume'] ?? null) ? $stored['clicker_volume'] : 50);
         $nullifier = is_string($stored['nullifier'] ?? null) ? $stored['nullifier'] : '7B4C…92E1';
 
         return [
             'auth_method' => $authMethod,
             'spatial_direction' => $spatialDirection,
             'ble_fallback' => $bleFallback,
+            'eyewear_volume' => $eyewearVolume,
+            'clicker_enabled' => $clickerEnabled,
+            'clicker_volume' => $clickerVolume,
             'selected_zone' => $selectedZone,
             'nullifier' => $nullifier,
             'terminal_code' => self::TERMINAL_CODE,
@@ -54,12 +63,21 @@ final class SonicZkState
         ];
     }
 
-    public function updatePreferences(string $authMethod, string $spatialDirection, bool $bleFallback): void
-    {
+    public function updatePreferences(
+        string $authMethod,
+        string $spatialDirection,
+        bool $bleFallback,
+        int $eyewearVolume,
+        bool $clickerEnabled,
+        int $clickerVolume,
+    ): void {
         $state = $this->all();
         $state['auth_method'] = $authMethod;
         $state['spatial_direction'] = $spatialDirection;
         $state['ble_fallback'] = $bleFallback;
+        $state['eyewear_volume'] = $this->clampVolume($eyewearVolume);
+        $state['clicker_enabled'] = $clickerEnabled;
+        $state['clicker_volume'] = $this->clampVolume($clickerVolume);
 
         $this->put($state);
     }
@@ -117,6 +135,11 @@ final class SonicZkState
                 'amount' => 'Rp 500.000',
             ],
         };
+    }
+
+    private function clampVolume(int $volume): int
+    {
+        return max(0, min(100, $volume));
     }
 
     /**

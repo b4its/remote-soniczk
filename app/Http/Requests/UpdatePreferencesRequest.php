@@ -26,6 +26,9 @@ final class UpdatePreferencesRequest extends FormRequest
             'auth_method' => ['required', 'string', Rule::in(['fingerprint', 'gesture', 'clicker'])],
             'spatial_direction' => ['required', 'string', Rule::in(['left', 'center', 'right'])],
             'ble_fallback' => ['nullable', 'boolean'],
+            'eyewear_volume' => ['required', 'integer', 'min:0', 'max:100'],
+            'clicker_enabled' => ['nullable', 'boolean'],
+            'clicker_volume' => ['required', 'integer', 'min:0', 'max:100'],
         ];
     }
 }
