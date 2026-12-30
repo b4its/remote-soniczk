@@ -1,0 +1,10 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block access to hidden files, environment configs, and Laravel internal directories
+    RewriteRule ^(\.env|\.git|app|bootstrap|config|database|docker|resources|routes|storage|tests|vendor|artisan|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.js|Dockerfile|docker-compose\.yml|Makefile)(/.*)?$ - [F,L,NC]
+
+    # Route all requests to the public directory
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
