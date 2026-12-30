@@ -1,10 +1,19 @@
 @props([
-    'title' => 'SONIC-ZK — Screenless Acoustic-AR & Zero-Knowledge Payments',
-    'description' => 'Rancangan konseptual transaksi privat dan mandiri bagi pengguna tunanetra di terminal pembayaran publik.',
+    'title' => 'SONIC-ZK',
+    'description' => 'Screenless Acoustic-AR & Zero-Knowledge Payments',
+    'surface' => 'alabaster',
 ])
 
+@php
+    $bodyClass = match ($surface) {
+        'obsidian' => 'bg-obsidian text-paper',
+        'lavender' => 'bg-lavender text-ink',
+        default => 'bg-alabaster text-ink',
+    };
+@endphp
+
 <!DOCTYPE html>
-<html lang="id" class="scroll-smooth">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,12 +23,12 @@
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-alabaster text-ink antialiased selection:bg-plum selection:text-paper">
+<body class="{{ $bodyClass }} min-h-dvh flex flex-col justify-between antialiased selection:bg-plum selection:text-paper">
     <a
         href="#main-content"
-        class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:bg-plum focus:px-4 focus:py-2 focus:text-xs focus:font-mono focus:uppercase focus:tracking-widest focus:text-paper"
+        class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-plum focus:px-3.5 focus:py-2 focus:font-mono focus:text-[11px] focus:uppercase focus:tracking-widest focus:text-paper"
     >
-        Lewati ke konten utama
+        Skip to content
     </a>
 
     {{ $slot }}
