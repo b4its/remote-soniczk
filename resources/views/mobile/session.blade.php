@@ -1,0 +1,98 @@
+<x-layouts.app title="SONIC-ZK · Active Private Session" surface="obsidian">
+    <header class="border-b border-obsidian-border bg-obsidian px-6 py-4 sm:px-8">
+        <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
+            <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-paper">
+                <x-soniczk.brand-mark tone="light" />
+                <span class="font-mono text-xs font-semibold tracking-[0.14em] uppercase">SONIC-ZK</span>
+            </a>
+
+            <span class="sonic-label text-paper/70">PRIVATE SESSION</span>
+        </div>
+    </header>
+
+    <main id="main-content" class="flex-1 flex items-center">
+        <div class="mx-auto w-full max-w-5xl px-6 py-8 sm:px-8 sm:py-12">
+            <div class="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-14">
+                <div class="lg:col-span-6">
+                    <div class="inline-flex items-center gap-2 font-mono text-xs tracking-[0.08em] text-plum-soft uppercase">
+                        <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <rect x="3.5" y="7" width="9" height="6.5" rx="1" />
+                            <path d="M5.5 7V5a2.5 2.5 0 015 0v2" />
+                        </svg>
+                        <span id="session-timer-display">00:42 • ENCRYPTED</span>
+                    </div>
+
+                    <h1 class="mt-4 text-3xl font-semibold leading-tight tracking-tight text-paper sm:text-4xl">
+                        Private Audio Active • Screen Hidden
+                    </h1>
+                    <p class="mt-3 text-sm leading-relaxed text-paper/70">
+                        Follow the instructions in your eyewear or use your Pocket Clicker.
+                    </p>
+
+                    {{-- Zone selection form (maps spatial audio cue to ZKP handshake) --}}
+                    <form method="POST" action="{{ route('app.session.select') }}" class="mt-7">
+                        @csrf
+                        <input type="hidden" id="session_zone_input" name="zone" value="{{ $state['selected_zone'] }}">
+
+                        <p class="sonic-label text-paper/55">SPATIAL MENU SELECTION</p>
+                        <div class="mt-2.5 grid grid-cols-3 gap-2">
+                            @foreach ([
+                                ['zone' => 'left', 'dir' => 'Left', 'amount' => 'Rp 100.000'],
+                                ['zone' => 'center', 'dir' => 'Center', 'amount' => 'Rp 300.000'],
+                                ['zone' => 'right', 'dir' => 'Right', 'amount' => 'Rp 500.000'],
+                            ] as $item)
+                                @php $active = $state['selected_zone'] === $item['zone']; @endphp
+                                <button
+                                    type="button"
+                                    data-session-zone="{{ $item['zone'] }}"
+                                    class="border px-3 py-2.5 text-left transition-colors {{ $active ? 'border-plum-soft bg-plum' : 'border-obsidian-border bg-obsidian-panel hover:border-plum-soft/60' }}"
+                                >
+                                    <span class="block font-mono text-[10px] text-paper/65 uppercase">{{ $item['dir'] }}</span>
+                                    <span class="mt-0.5 block text-xs font-medium text-paper sm:text-sm">{{ $item['amount'] }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+
+                        <div class="mt-6 flex flex-col gap-2.5">
+                            <button
+                                type="submit"
+                                class="flex w-full items-center justify-between border border-plum-soft/50 bg-plum px-5 py-3.5 text-sm font-medium text-paper transition-colors hover:bg-plum-hover"
+                            >
+                                <span>Pinch / Confirm Selection</span>
+                                <span aria-hidden="true">→</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <form method="POST" action="{{ route('app.session.cancel') }}" class="mt-2.5">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="flex w-full items-center justify-between bg-terracotta px-5 py-3.5 text-sm font-medium text-paper transition-colors hover:bg-terracotta-hover"
+                        >
+                            <span>Cancel Transaction</span>
+                            <span aria-hidden="true">✕</span>
+                        </button>
+                    </form>
+                </div>
+
+                {{-- Acoustic Waveform Panel --}}
+                <div class="lg:col-span-6">
+                    <div class="border-t border-b border-obsidian-border py-10 sm:py-14">
+                        <div id="session-waveform" class="flex h-28 items-center justify-between gap-1 sm:h-36" aria-hidden="true">
+                            @foreach ([18, 28, 14, 38, 22, 48, 30, 56, 40, 68, 34, 72, 44, 62, 78, 52, 74, 46, 66, 36, 54, 42, 60, 32, 46, 24, 34, 18, 26, 14] as $height)
+                                <span class="sonic-wave-bar w-[2px] sm:w-[3px] rounded-full bg-plum-soft/85" style="height: {{ $height }}%"></span>
+                            @endforeach
+                        </div>
+                        <div class="mt-6 flex items-center justify-between font-mono text-[11px] tracking-[0.1em] text-paper/65 uppercase">
+                            <span>AUDIO SIGNAL</span>
+                            <span>LIVE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <x-soniczk.flow-dock surface="obsidian" active="app.session" />
+</x-layouts.app>

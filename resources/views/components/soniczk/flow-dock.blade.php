@@ -27,12 +27,14 @@
                 ['route' => 'app.authorization', 'label' => '04 ZKP'],
                 ['route' => 'app.receipt', 'label' => '05 Receipt'],
             ] as $item)
-                <a
-                    href="{{ route($item['route']) }}"
-                    class="{{ $active === $item['route'] ? $activeClass : $hoverClass }} transition-colors"
-                >
-                    {{ $item['label'] }}
-                </a>
+                @if (Route::has($item['route']))
+                    <a
+                        href="{{ route($item['route']) }}"
+                        class="{{ $active === $item['route'] ? $activeClass : $hoverClass }} transition-colors"
+                    >
+                        {{ $item['label'] }}
+                    </a>
+                @endif
             @endforeach
         </div>
 
@@ -43,12 +45,14 @@
                 ['route' => 'terminal.privacy', 'label' => 'Screen B'],
                 ['route' => 'terminal.dispense', 'label' => 'Screen C'],
             ] as $item)
-                <a
-                    href="{{ route($item['route']) }}"
-                    class="{{ $active === $item['route'] ? $activeClass : $hoverClass }} transition-colors"
-                >
-                    {{ $item['label'] }}
-                </a>
+                @if (Route::has($item['route']))
+                    <a
+                        href="{{ route($item['route']) }}"
+                        class="{{ $active === $item['route'] ? $activeClass : $hoverClass }} transition-colors"
+                    >
+                        {{ $item['label'] }}
+                    </a>
+                @endif
             @endforeach
         </div>
     </nav>
