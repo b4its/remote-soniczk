@@ -2,6 +2,9 @@
     'title' => 'SONIC-ZK',
     'description' => 'Screenless Acoustic-AR & Zero-Knowledge Payments',
     'surface' => 'alabaster',
+    'eyewearVolume' => 65,
+    'clickerEnabled' => true,
+    'clickerVolume' => 50,
 ])
 
 @php
@@ -23,7 +26,12 @@
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="{{ $bodyClass }} min-h-dvh flex flex-col justify-between antialiased selection:bg-plum selection:text-paper">
+<body
+    class="{{ $bodyClass }} min-h-dvh flex flex-col justify-between antialiased selection:bg-plum selection:text-paper"
+    data-eyewear-volume="{{ $eyewearVolume }}"
+    data-clicker-enabled="{{ $clickerEnabled ? '1' : '0' }}"
+    data-clicker-volume="{{ $clickerVolume }}"
+>
     <a
         href="#main-content"
         class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-plum focus:px-3.5 focus:py-2 focus:font-mono focus:text-[11px] focus:uppercase focus:tracking-widest focus:text-paper"
