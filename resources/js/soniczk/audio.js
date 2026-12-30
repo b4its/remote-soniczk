@@ -120,21 +120,25 @@ export function initSonicZkApp() {
         });
     });
 
-    const bleBtn = document.getElementById('ble-fallback-toggle');
-    if (bleBtn) {
-        bleBtn.addEventListener('click', () => {
-            const input = document.getElementById('ble_fallback_input');
-            const label = document.getElementById('ble-fallback-label');
-            const enabled = input?.value !== '1';
-            if (input) {
-                input.value = enabled ? '1' : '0';
-            }
-            if (label) {
-                label.textContent = enabled ? 'ON' : 'OFF';
-            }
-            bleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-            bleBtn.classList.toggle('bg-plum', enabled);
-            bleBtn.classList.toggle('bg-ink-muted', !enabled);
+    const bleButtons = document.querySelectorAll('[data-ble-toggle]');
+    if (bleButtons.length > 0) {
+        bleButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const input = document.getElementById('ble_fallback_input');
+                const enabled = input?.value !== '1';
+                if (input) {
+                    input.value = enabled ? '1' : '0';
+                }
+                bleButtons.forEach((toggle) => {
+                    toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+                    toggle.classList.toggle('bg-plum', enabled);
+                    toggle.classList.toggle('bg-ink-muted', !enabled);
+                    const label = toggle.querySelector('[data-ble-label]');
+                    if (label) {
+                        label.textContent = enabled ? 'ON' : 'OFF';
+                    }
+                });
+            });
         });
     }
 

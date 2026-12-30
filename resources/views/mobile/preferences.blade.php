@@ -44,11 +44,11 @@
                         </div>
                         <button
                             type="button"
-                            id="ble-fallback-toggle"
+                            data-ble-toggle
                             aria-pressed="{{ $state['ble_fallback'] ? 'true' : 'false' }}"
                             class="inline-flex items-center gap-2 {{ $state['ble_fallback'] ? 'bg-plum' : 'bg-ink-muted' }} px-2.5 py-1.5 font-mono text-[11px] text-paper transition-colors"
                         >
-                            <span id="ble-fallback-label">{{ $state['ble_fallback'] ? 'ON' : 'OFF' }}</span>
+                            <span data-ble-label>{{ $state['ble_fallback'] ? 'ON' : 'OFF' }}</span>
                             <span class="h-3.5 w-3.5 bg-paper"></span>
                         </button>
                     </div>
@@ -112,10 +112,11 @@
                         </div>
                         <button
                             type="button"
-                            onclick="document.getElementById('ble-fallback-toggle')?.click()"
-                            class="inline-flex items-center gap-2 {{ $state['ble_fallback'] ? 'bg-plum' : 'bg-ink-muted' }} px-2.5 py-1.5 font-mono text-[11px] text-paper"
+                            data-ble-toggle
+                            aria-pressed="{{ $state['ble_fallback'] ? 'true' : 'false' }}"
+                            class="inline-flex items-center gap-2 {{ $state['ble_fallback'] ? 'bg-plum' : 'bg-ink-muted' }} px-2.5 py-1.5 font-mono text-[11px] text-paper transition-colors"
                         >
-                            <span>{{ $state['ble_fallback'] ? 'ON' : 'OFF' }}</span>
+                            <span data-ble-label>{{ $state['ble_fallback'] ? 'ON' : 'OFF' }}</span>
                             <span class="h-3.5 w-3.5 bg-paper"></span>
                         </button>
                     </div>
