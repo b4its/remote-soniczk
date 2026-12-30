@@ -1,4 +1,5 @@
 import jsQR from 'jsqr';
+import { initTouchToSpeak, speakTts } from './tts';
 
 let audioCtx = null;
 
@@ -110,21 +111,8 @@ export function playClickerTone(pulseCount = 1, volumePercent = 50) {
     }
 }
 
-export function speakCue(text, volumePercent = 65) {
-    const clamped = clampVolume(volumePercent);
-    if (clamped <= 0 || !('speechSynthesis' in window)) {
-        return;
-    }
-    try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'en-US';
-        utterance.rate = 1.0;
-        utterance.volume = clamped / 100;
-        window.speechSynthesis.speak(utterance);
-    } catch {
-        // Speech synthesis is optional.
-    }
+export function speakCue(text, volumePercent = 65, panValue = 0) {
+    speakTts(text, clampVolume(volumePercent), panValue);
 }
 
 export function initSonicZkApp() {
@@ -403,6 +391,7 @@ export function initSonicZkApp() {
     }
 
     initSecretToggles();
+    initTouchToSpeak(() => settings.eyewearVolume);
     initUnlinkedRemoteTabs();
     initRemoteQrCameraScanner(settings);
     initRemoteWebAuthn(settings);
@@ -1120,6 +1109,11 @@ function syncRemoteDeckAtm(snapshot) {
         return;
     }
 
+    const prevScreen = deck.getAttribute('data-atm-screen') || '';
+    if (atm.screen) {
+        deck.setAttribute('data-atm-screen', atm.screen);
+    }
+
     const titleEl = document.getElementById('remote-atm-title');
     const tagEl = document.getElementById('remote-atm-tag');
     const promptEl = document.getElementById('remote-atm-prompt');
@@ -1137,6 +1131,11 @@ function syncRemoteDeckAtm(snapshot) {
     }
     if (paddleStatus) {
         paddleStatus.textContent = isProcessing ? 'MOHON MENUNGGU · MEMPROSES...' : `ATM: ${atm.status_tag || 'MENU UTAMA'}`;
+    }
+
+    if (prevScreen !== '' && prevScreen !== atm.screen && atm.prompt) {
+        const vol = Number(document.body?.dataset?.eyewearVolume ?? 65);
+        speakTts(atm.prompt, vol, 0);
     }
 
     ['left', 'center', 'right'].forEach((dir) => {

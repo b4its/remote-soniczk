@@ -19,6 +19,7 @@
                 @if ($state['bank_linked'])
                     <a
                         href="{{ route('remote.open-bank') }}"
+                        data-tts="Buka halaman Bank SONIC-ZK"
                         title="Redirect directly to {{ $bankPublicUrl }}"
                         class="border border-plum bg-plum px-3 py-1.5 font-mono text-[10px] text-paper uppercase transition-colors hover:bg-plum-hover"
                     >
@@ -194,6 +195,7 @@
                                         <button
                                             type="button"
                                             id="open-remote-qr-camera-btn"
+                                            data-tts="Buka kamera untuk memindai kode QR Bank SONIC-ZK"
                                             class="bg-plum px-4 py-2.5 font-mono text-xs text-paper uppercase transition-colors hover:bg-plum-hover"
                                         >
                                             Open Camera to Scan QR

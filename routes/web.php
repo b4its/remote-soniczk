@@ -3,7 +3,10 @@
 use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\RemoteLinkController;
 use App\Http\Controllers\TerminalController;
+use App\Http\Controllers\TtsController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/tts', [TtsController::class, 'synthesize'])->name('tts.synthesize');
 
 Route::controller(MobileAppController::class)->group(function (): void {
     Route::get('/', 'ready')->name('app.ready');

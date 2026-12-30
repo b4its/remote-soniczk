@@ -32,6 +32,8 @@
     data-eyewear-volume="{{ $eyewearVolume }}"
     data-clicker-enabled="{{ $clickerEnabled ? '1' : '0' }}"
     data-clicker-volume="{{ $clickerVolume }}"
+    data-tts-url="{{ route('tts.synthesize') }}"
+    data-tts-voice="{{ config('services.azure_speech.voice') }}"
 >
     <a
         href="#main-content"

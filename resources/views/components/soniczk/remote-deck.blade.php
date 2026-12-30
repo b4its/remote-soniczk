@@ -43,6 +43,7 @@
     data-snapshot-url="{{ route('remote.snapshot') }}"
     data-selected-zone="{{ $selectedZone }}"
     data-remote-mode="{{ $remoteMode }}"
+    data-atm-screen="{{ $atmScreen }}"
     class="border border-obsidian-border bg-obsidian text-paper p-5 sm:p-6 space-y-5"
 >
     {{-- Top Remote Status Bar --}}
