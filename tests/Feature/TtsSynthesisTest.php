@@ -15,8 +15,8 @@ it('synthesizes Indonesian TTS with Azure id-ID-Ardi:DragonHDLatestNeural or fal
     Http::fake([
         '*/api/tts' => Http::response([
             'fallback' => true,
-            'reason' => 'azure_speech_key_not_configured',
-        ], 503),
+            'mode' => 'free_neural_id',
+        ], 200),
         'https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1' => Http::response('SONICZK-MP3', 200, [
             'Content-Type' => 'audio/mpeg',
         ]),
@@ -29,10 +29,10 @@ it('synthesizes Indonesian TTS with Azure id-ID-Ardi:DragonHDLatestNeural or fal
             '_token' => $token,
             'text' => 'Tombol kanan: Transfer',
         ])
-        ->assertStatus(503)
+        ->assertOk()
         ->assertJson([
             'fallback' => true,
-            'voice' => 'id-ID-Ardi:DragonHDLatestNeural',
+            'mode' => 'free_neural_id',
             'lang' => 'id-ID',
         ]);
 

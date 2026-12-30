@@ -1,9 +1,12 @@
+import { synthesizePiperIndonesian, warmUpPiperIndonesian } from './piperIndonesian';
+
 let activeAbortController = null;
 let activeAudio = null;
 let audioCtxForTts = null;
-let azureUnavailable = false;
+let speechRequestCounter = 0;
 let lastElement = null;
 let lastTimestamp = 0;
+let voicesLoadedFlag = false;
 
 const ttsMemoryCache = new Map();
 
@@ -12,18 +15,30 @@ function sanitizeSpeechText(raw) {
         return '';
     }
 
-    return String(raw)
+    let text = String(raw)
         .replace(/<=+|=+>|=+/g, ' ')
         .replace(/<-+|-+>/g, ' ')
         .replace(/[←→↗◀▶●•↻✓✕]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 360);
+        .replace(/\bSONIC-ZK\b/gi, 'Sonik Z K')
+        .replace(/\b30D INFLOW\b/gi, 'Pemasukan 30 hari')
+        .replace(/\b30D OUTFLOW\b/gi, 'Pengeluaran 30 hari')
+        .replace(/Rp\s*•+/g, 'saldo disembunyikan');
+
+    text = text.replace(/([+-]?)\s*Rp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)\b/gi, (_m, sign, num) => {
+        const cleanDigits = num.replace(/\./g, '');
+        const prefix = sign === '+' ? 'plus ' : sign === '-' ? 'minus ' : '';
+        return `${prefix}${cleanDigits} rupiah`;
+    });
+
+    text = text.replace(/\b(\d+)\s*K\b/gi, '$1 ribu rupiah');
+
+    return text.replace(/\s+/g, ' ').trim().slice(0, 360);
 }
 
 function resolveTtsConfig() {
     const dataset = document.body?.dataset || {};
     return {
+        azureEnabled: dataset.ttsAzure === '1',
         ttsUrl: dataset.ttsUrl || '/tts',
         ttsVoice: dataset.ttsVoice || 'id-ID-Ardi:DragonHDLatestNeural',
         csrfToken: document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
@@ -31,6 +46,7 @@ function resolveTtsConfig() {
 }
 
 function stopCurrentSpeech() {
+    speechRequestCounter += 1;
     if (activeAbortController) {
         activeAbortController.abort();
         activeAbortController = null;
@@ -49,43 +65,63 @@ function stopCurrentSpeech() {
     }
 }
 
-function getIndonesianBrowserVoice() {
+function getIndonesianVoiceDetails() {
     if (!('speechSynthesis' in window)) {
-        return null;
+        return { voice: null, isNaturalMale: false, totalVoices: 0 };
     }
+
     const voices = window.speechSynthesis.getVoices() || [];
-    return (
-        voices.find((v) => /ardi/i.test(v.name) && /^id/i.test(v.lang))
-        || voices.find((v) => /^id[-_]?id$/i.test(v.lang))
-        || voices.find((v) => /^id/i.test(v.lang))
-        || null
-    );
+    const idVoices = voices.filter((v) => /^id([_-]|$)/i.test(v.lang || ''));
+    if (idVoices.length === 0) {
+        return { voice: null, isNaturalMale: false, totalVoices: voices.length };
+    }
+
+    const ranked = [
+        idVoices.find((v) => /microsoft.*ardi.*natural/i.test(v.name)),
+        idVoices.find((v) => /ardi/i.test(v.name)),
+        idVoices.find((v) => /andika|damar|pria|male/i.test(v.name)),
+        idVoices.find((v) => /natural|neural|online/i.test(v.name)),
+        idVoices.find((v) => /google/i.test(v.name)),
+        idVoices[0],
+    ].filter(Boolean);
+
+    const picked = ranked[0] || null;
+    const isNaturalMale = Boolean(picked && /ardi|andika|damar|pria|male/i.test(picked.name));
+
+    return { voice: picked, isNaturalMale, totalVoices: voices.length };
 }
 
-function speakBrowserFallback(text, volumePercent = 65) {
+function speakSynchronouslyWebSpeech(text, volumePercent = 65) {
     if (!('speechSynthesis' in window)) {
-        return;
+        return false;
     }
+    const { voice, isNaturalMale } = getIndonesianVoiceDetails();
+
     try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
-        const voice = getIndonesianBrowserVoice();
         if (voice) {
             utterance.voice = voice;
         }
         utterance.lang = 'id-ID';
         utterance.rate = 1.0;
+        utterance.pitch = voice ? (isNaturalMale ? 1.0 : 0.9) : 0.94;
         utterance.volume = Math.max(0, Math.min(1, Number(volumePercent) / 100));
         window.speechSynthesis.speak(utterance);
+        return true;
     } catch {
-        // Ignore if speech synthesis is unavailable.
+        return false;
     }
 }
 
-function playBlobAudio(objectUrl, volumePercent = 65, panValue = 0) {
+function playBlobAudio(objectUrl, volumePercent = 65, panValue = 0, pitchShiftRate = 1.0) {
     const audio = new Audio(objectUrl);
     const normalizedVol = Math.max(0, Math.min(1, Number(volumePercent) / 100));
     audio.volume = normalizedVol;
+    if (pitchShiftRate !== 1.0) {
+        audio.preservesPitch = false;
+        audio.playbackRate = pitchShiftRate;
+    }
     activeAudio = audio;
 
     try {
@@ -113,6 +149,20 @@ function playBlobAudio(objectUrl, volumePercent = 65, panValue = 0) {
     audio.play().catch(() => {});
 }
 
+function cacheAudioBlob(cleanText, blob) {
+    const objectUrl = URL.createObjectURL(blob);
+    if (ttsMemoryCache.size >= 80) {
+        const oldestKey = ttsMemoryCache.keys().next().value;
+        const oldestUrl = ttsMemoryCache.get(oldestKey);
+        if (oldestUrl) {
+            URL.revokeObjectURL(oldestUrl);
+        }
+        ttsMemoryCache.delete(oldestKey);
+    }
+    ttsMemoryCache.set(cleanText, objectUrl);
+    return objectUrl;
+}
+
 export async function speakTts(rawText, volumePercent = 65, panValue = 0) {
     const vol = Math.max(0, Math.min(100, Number(volumePercent) || 0));
     const clean = sanitizeSpeechText(rawText);
@@ -121,67 +171,80 @@ export async function speakTts(rawText, volumePercent = 65, panValue = 0) {
     }
 
     stopCurrentSpeech();
+    const requestId = speechRequestCounter;
 
+    // 1. Instant cached MP3/WAV playback when already synthesized in memory.
     const cachedUrl = ttsMemoryCache.get(clean);
     if (cachedUrl) {
         playBlobAudio(cachedUrl, vol, panValue);
         return;
     }
 
-    if (azureUnavailable) {
-        speakBrowserFallback(clean, vol);
+    const { azureEnabled, ttsUrl, csrfToken } = resolveTtsConfig();
+
+    // 2. If a paid Azure key is explicitly configured on server, synthesize DragonHDLatestNeural MP3.
+    if (azureEnabled) {
+        const controller = new AbortController();
+        activeAbortController = controller;
+        try {
+            const res = await fetch(ttsUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'audio/mpeg, application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({ text: clean }),
+                signal: controller.signal,
+            });
+            if (requestId !== speechRequestCounter) {
+                return;
+            }
+            const contentType = res.headers.get('Content-Type') || '';
+            if (res.ok && contentType.includes('audio/')) {
+                const blob = await res.blob();
+                if (requestId !== speechRequestCounter) {
+                    return;
+                }
+                const objectUrl = cacheAudioBlob(clean, blob);
+                playBlobAudio(objectUrl, vol, panValue);
+                return;
+            }
+        } catch (err) {
+            if (err?.name === 'AbortError') {
+                return;
+            }
+        } finally {
+            if (activeAbortController === controller) {
+                activeAbortController = null;
+            }
+        }
+    }
+
+    // 3. Free Mode Tier A: Instant synchronous native Indonesian voice (Edge Ardi Natural / Android / iOS / Windows).
+    const { voice: nativeIdVoice } = getIndonesianVoiceDetails();
+    if (nativeIdVoice !== null) {
+        speakSynchronouslyWebSpeech(clean, vol);
         return;
     }
 
-    const { ttsUrl, csrfToken } = resolveTtsConfig();
-    const controller = new AbortController();
-    activeAbortController = controller;
-
+    // 4. Free Mode Tier B: Browser lacks native Indonesian voice (e.g., Linux Chrome) -> free open-source Piper VITS Indonesian ONNX.
     try {
-        const res = await fetch(ttsUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'audio/mpeg, application/json',
-                'X-CSRF-TOKEN': csrfToken,
-            },
-            body: JSON.stringify({ text: clean }),
-            signal: controller.signal,
-        });
-
-        const contentType = res.headers.get('Content-Type') || '';
-        if (res.ok && contentType.includes('audio/')) {
-            const blob = await res.blob();
-            const objectUrl = URL.createObjectURL(blob);
-            if (ttsMemoryCache.size >= 80) {
-                const oldestKey = ttsMemoryCache.keys().next().value;
-                const oldestUrl = ttsMemoryCache.get(oldestKey);
-                if (oldestUrl) {
-                    URL.revokeObjectURL(oldestUrl);
-                }
-                ttsMemoryCache.delete(oldestKey);
-            }
-            ttsMemoryCache.set(clean, objectUrl);
-            playBlobAudio(objectUrl, vol, panValue);
+        const wavBlob = await synthesizePiperIndonesian(clean);
+        if (requestId !== speechRequestCounter) {
             return;
         }
+        if (wavBlob) {
+            const objectUrl = cacheAudioBlob(clean, wavBlob);
+            playBlobAudio(objectUrl, vol, panValue, 0.94);
+            return;
+        }
+    } catch {
+        // Fall through to browser Web Speech if CDN/ONNX unavailable offline.
+    }
 
-        if (res.status === 503) {
-            const payload = await res.json().catch(() => null);
-            if (payload?.reason === 'azure_speech_key_not_configured') {
-                azureUnavailable = true;
-            }
-        }
-
-        speakBrowserFallback(clean, vol);
-    } catch (err) {
-        if (err?.name !== 'AbortError') {
-            speakBrowserFallback(clean, vol);
-        }
-    } finally {
-        if (activeAbortController === controller) {
-            activeAbortController = null;
-        }
+    if (requestId === speechRequestCounter) {
+        speakSynchronouslyWebSpeech(clean, vol);
     }
 }
 
@@ -264,7 +327,23 @@ function extractTouchPhrase(target) {
 
 export function initTouchToSpeak(getVolume) {
     if ('speechSynthesis' in window) {
-        window.speechSynthesis.getVoices();
+        const refreshVoices = () => {
+            voicesLoadedFlag = true;
+            window.speechSynthesis.getVoices();
+        };
+        window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+        refreshVoices();
+    }
+
+    // Only pre-warm free Piper Indonesian ONNX model when OS lacks any Indonesian SpeechSynthesis voice (e.g. Linux Chrome).
+    const { azureEnabled } = resolveTtsConfig();
+    if (!azureEnabled) {
+        setTimeout(() => {
+            const { voice } = getIndonesianVoiceDetails();
+            if (voicesLoadedFlag && voice === null) {
+                warmUpPiperIndonesian();
+            }
+        }, 1200);
     }
 
     const speakFromEvent = (evt) => {

@@ -34,6 +34,7 @@
     data-clicker-volume="{{ $clickerVolume }}"
     data-tts-url="{{ route('tts.synthesize') }}"
     data-tts-voice="{{ config('services.azure_speech.voice') }}"
+    data-tts-azure="{{ filled(config('services.azure_speech.key')) ? '1' : '0' }}"
 >
     <a
         href="#main-content"
