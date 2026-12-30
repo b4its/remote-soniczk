@@ -20,6 +20,7 @@ Route::controller(MobileAppController::class)->group(function (): void {
 Route::prefix('remote')->controller(RemoteLinkController::class)->group(function (): void {
     Route::post('/pair-code', 'pairWithCode')->name('remote.pair.code');
     Route::post('/pair-credentials', 'pairWithCredentials')->name('remote.pair.credentials');
+    Route::post('/quick-login', 'quickLogin')->name('remote.quick-login');
     Route::post('/register', 'register')->name('remote.register');
     Route::post('/biometrics/challenge', 'biometricsChallenge')->name('remote.biometrics.challenge');
     Route::post('/biometrics/verify', 'biometricsVerify')->name('remote.biometrics.verify');

@@ -67,14 +67,18 @@ function mockBankSnapshot(bool $shielded = false, array $pendingTransfers = []):
     ];
 }
 
-it('shows camera QR scanner, unique remote code, and registration with optional fingerprint when unlinked', function (): void {
+it('shows camera QR scanner, unique remote code, quick test accounts, and registration with optional fingerprint when unlinked', function (): void {
     $this->get(route('app.ready'))
         ->assertOk()
         ->assertSee('Open Camera to Scan QR')
         ->assertSee('RMT-')
         ->assertSee('FIRST-TIME REMOTE REGISTRATION')
         ->assertSee('6-DIGIT PIN')
-        ->assertSee('FINGERPRINT BIOMETRICS (OPTIONAL)');
+        ->assertSee('FINGERPRINT BIOMETRICS (OPTIONAL)')
+        ->assertSee('QUICK TEST ACCOUNTS (PIN: 123456)')
+        ->assertSee('Raka Pratama')
+        ->assertSee('Siti Nurhaliza')
+        ->assertSee('Andi Wijaya');
 });
 
 it('pairs via scanned banksonic QR payload, displays Kiri Tengah Kanan remote deck, cycles recipients, and toggles privacy shield', function (): void {
@@ -224,6 +228,59 @@ it('authenticates via registered fingerprint biometrics and enrolls additional d
             'ok' => true,
             'enrolled' => true,
         ]);
+});
+
+it('quick logs into pre-seeded test accounts and switches active remote account cleanly', function (): void {
+    $andiSnapshot = mockBankSnapshot();
+    $andiSnapshot['user']['name'] = 'Andi Wijaya';
+    $andiSnapshot['user']['customer_code'] = 'SNK-88403';
+
+    $sitiSnapshot = mockBankSnapshot();
+    $sitiSnapshot['user']['name'] = 'Siti Nurhaliza';
+    $sitiSnapshot['user']['customer_code'] = 'SNK-88402';
+
+    Http::fake([
+        '*/api/remote/pair-credentials' => Http::sequence()
+            ->push(['token' => 'quick-andi-token', 'snapshot' => $andiSnapshot], 200)
+            ->push(['token' => 'quick-siti-token', 'snapshot' => $sitiSnapshot], 200),
+        '*/api/remote/disconnect' => Http::response(['disconnected' => true], 200),
+        '*/api/remote/snapshot' => Http::sequence()
+            ->push(['snapshot' => $andiSnapshot], 200)
+            ->push(['snapshot' => $sitiSnapshot], 200),
+    ]);
+
+    $token = 'soniczk-quick-token';
+
+    $this->withSession(['_token' => $token])
+        ->post(route('remote.quick-login'), [
+            '_token' => $token,
+            'account' => 'andi',
+            'remote_code' => 'RMT-QUICK1',
+        ])
+        ->assertRedirect(route('app.ready'));
+
+    $this->get(route('app.ready'))
+        ->assertOk()
+        ->assertSee('Andi Wijaya')
+        ->assertSee('SNK-88403')
+        ->assertSee('QUICK SWITCH (TEST · PIN 123456)');
+
+    $this->withSession(['_token' => $token])
+        ->post(route('remote.quick-login'), [
+            '_token' => $token,
+            'account' => 'siti',
+            'remote_code' => 'RMT-QUICK1',
+        ])
+        ->assertRedirect(route('app.ready'));
+
+    $this->get(route('app.ready'))
+        ->assertOk()
+        ->assertSee('Siti Nurhaliza')
+        ->assertSee('SNK-88402');
+
+    Http::assertSent(static function ($request): bool {
+        return str_ends_with($request->url(), '/api/remote/disconnect');
+    });
 });
 
 it('initiates and authorizes a real bank transfer through the remote flow and renders bank receipt', function (): void {

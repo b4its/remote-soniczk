@@ -15,6 +15,38 @@ use Illuminate\Support\Facades\Http;
  */
 final class BankSonicBridge
 {
+    /**
+     * Pre-seeded test accounts shared with Bank SONIC-ZK for one-click remote QA.
+     *
+     * @var array<string, array{key: string, name: string, customer_code: string, email: string, password: string, pin: string}>
+     */
+    public const array QUICK_TEST_ACCOUNTS = [
+        'raka' => [
+            'key' => 'raka',
+            'name' => 'Raka Pratama',
+            'customer_code' => 'SNK-88401',
+            'email' => 'raka@banksonic.test',
+            'password' => 'password',
+            'pin' => '123456',
+        ],
+        'siti' => [
+            'key' => 'siti',
+            'name' => 'Siti Nurhaliza',
+            'customer_code' => 'SNK-88402',
+            'email' => 'siti@banksonic.test',
+            'password' => 'password',
+            'pin' => '123456',
+        ],
+        'andi' => [
+            'key' => 'andi',
+            'name' => 'Andi Wijaya',
+            'customer_code' => 'SNK-88403',
+            'email' => 'andi@banksonic.test',
+            'password' => 'password',
+            'pin' => '123456',
+        ],
+    ];
+
     public function baseUrl(): string
     {
         return rtrim((string) config('services.banksonic.url', 'http://172.17.0.1:16925'), '/');

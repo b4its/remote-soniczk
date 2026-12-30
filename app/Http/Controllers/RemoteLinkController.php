@@ -13,6 +13,7 @@ use App\Support\SonicZkState;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Handles pairing, onboarding, biometrics, and live remote commands between soniczk and Bank SONIC-ZK.
@@ -84,6 +85,45 @@ final class RemoteLinkController extends Controller
         return redirect()
             ->route('app.ready')
             ->with('status', 'Remote linked to Bank SONIC-ZK.');
+    }
+
+    public function quickLogin(Request $request, BankSonicBridge $bridge): RedirectResponse
+    {
+        $validated = $request->validate([
+            'account' => ['required', 'string', Rule::in(array_keys(BankSonicBridge::QUICK_TEST_ACCOUNTS))],
+            'remote_code' => ['nullable', 'string', 'max:24'],
+        ]);
+
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+        $accountKey = (string) $validated['account'];
+        $account = BankSonicBridge::QUICK_TEST_ACCOUNTS[$accountKey];
+        $remoteCode = filled($validated['remote_code'] ?? null)
+            ? strtoupper(trim((string) $validated['remote_code']))
+            : $state['remote_code'];
+
+        if ($state['bank_token'] !== null) {
+            $bridge->disconnect($state['bank_token']);
+        }
+
+        try {
+            $paired = $bridge->pairWithCredentials(
+                email: $account['email'],
+                password: $account['password'],
+                deviceName: 'SONIC-ZK Quick Remote',
+                remoteCode: $remoteCode,
+            );
+        } catch (BankBridgeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $manager->setSelectedRecipientIndex(0);
+        $manager->setActiveBankTransfer(null);
+        $manager->setBankConnection($paired['token'], $paired['snapshot']);
+
+        return redirect()
+            ->route('app.ready')
+            ->with('status', "Quick login active: {$account['name']} ({$account['customer_code']}) · PIN {$account['pin']}.");
     }
 
     public function register(

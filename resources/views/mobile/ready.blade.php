@@ -403,43 +403,11 @@
                                 </div>
                             </div>
 
-                            {{-- One-Click Demo Pairing --}}
-                            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
-                                <div class="flex flex-wrap gap-2">
-                                    <form method="POST" action="{{ route('remote.pair.credentials') }}">
-                                        @csrf
-                                        <input type="hidden" name="remote_code" value="{{ $state['remote_code'] }}">
-                                        <input type="hidden" name="email" value="raka@banksonic.test">
-                                        <input type="hidden" name="password" value="password">
-                                        <button
-                                            type="submit"
-                                            class="border border-hairline bg-paper px-3.5 py-2 font-mono text-[11px] text-ink uppercase transition-colors hover:border-plum hover:text-plum"
-                                        >
-                                            Demo Pair: Raka →
-                                        </button>
-                                    </form>
-                                    <form method="POST" action="{{ route('remote.pair.credentials') }}">
-                                        @csrf
-                                        <input type="hidden" name="remote_code" value="{{ $state['remote_code'] }}">
-                                        <input type="hidden" name="email" value="siti@banksonic.test">
-                                        <input type="hidden" name="password" value="password">
-                                        <button
-                                            type="submit"
-                                            class="border border-hairline bg-paper px-3.5 py-2 font-mono text-[11px] text-ink uppercase transition-colors hover:border-plum hover:text-plum"
-                                        >
-                                            Demo Pair: Siti →
-                                        </button>
-                                    </form>
-                                </div>
-                                <a
-                                    href="{{ $bankPublicUrl }}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="font-mono text-[11px] text-plum uppercase hover:underline underline-offset-4"
-                                >
-                                    Open Bank SONIC-ZK ↗
-                                </a>
-                            </div>
+                            {{-- Quick Test Accounts for Fast Testing --}}
+                            <x-soniczk.quick-accounts
+                                :remote-code="$state['remote_code']"
+                                :bank-public-url="$bankPublicUrl"
+                            />
                         </div>
                     @endif
                 </div>

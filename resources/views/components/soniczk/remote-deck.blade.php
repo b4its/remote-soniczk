@@ -283,4 +283,11 @@
             </form>
         </div>
     </div>
+
+    <x-soniczk.quick-accounts
+        variant="dark"
+        :remote-code="$state['remote_code']"
+        :bank-public-url="$bankPublicUrl"
+        :active-customer-code="$bankUser['customer_code'] ?? null"
+    />
 </div>
