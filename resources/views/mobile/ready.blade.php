@@ -1,4 +1,10 @@
-<x-layouts.app title="SONIC-ZK · Ready to Tap" surface="alabaster">
+<x-layouts.app
+    title="SONIC-ZK · Ready to Tap"
+    surface="alabaster"
+    :eyewear-volume="$state['eyewear_volume']"
+    :clicker-enabled="$state['clicker_enabled']"
+    :clicker-volume="$state['clicker_volume']"
+>
     <header class="border-b border-hairline bg-alabaster px-6 py-4 sm:px-8">
         <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-ink">
@@ -26,18 +32,18 @@
                         </h1>
 
                         <div class="mt-6 divide-y divide-hairline border border-hairline bg-paper">
-                            <a href="{{ route('app.preferences') }}" class="flex items-center justify-between px-4 py-3 text-sm transition-colors hover:bg-sand-soft/70">
-                                <span class="inline-flex items-center gap-3 text-ink">
-                                    <svg class="h-4 w-4 text-plum" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <a href="{{ route('app.preferences') }}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-sand-soft/70">
+                                <span class="inline-flex items-center gap-2.5 text-ink">
+                                    <svg class="h-4 w-4 shrink-0 text-plum" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                                         <path d="M3 9.5a5 5 0 0110 0v2a1.5 1.5 0 01-3 0V9.5M3 9.5v2a1.5 1.5 0 003 0V9.5" />
                                     </svg>
                                     <span>Bone-Conduction Eyewear</span>
                                 </span>
-                                <span class="font-mono text-xs text-ink-muted">• 85%</span>
+                                <span class="shrink-0 whitespace-nowrap font-mono text-[11px] text-ink-muted">• 85% · Vol {{ $state['eyewear_volume'] }}%</span>
                             </a>
-                            <a href="{{ route('app.preferences') }}" class="flex items-center justify-between px-4 py-3 text-sm transition-colors hover:bg-sand-soft/70">
-                                <span class="inline-flex items-center gap-3 text-ink">
-                                    <svg class="h-4 w-4 text-plum" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <a href="{{ route('app.preferences') }}" class="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-sand-soft/70">
+                                <span class="inline-flex items-center gap-2.5 text-ink">
+                                    <svg class="h-4 w-4 shrink-0 text-plum" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                                         <rect x="5" y="2" width="6" height="12" rx="1" />
                                         <circle cx="8" cy="5.5" r="0.75" fill="currentColor" />
                                         <circle cx="8" cy="8" r="0.75" fill="currentColor" />
@@ -45,7 +51,11 @@
                                     </svg>
                                     <span>Pocket Clicker</span>
                                 </span>
-                                <span class="font-mono text-xs text-plum">• Active</span>
+                                @if ($state['clicker_enabled'])
+                                    <span class="shrink-0 whitespace-nowrap font-mono text-[11px] text-plum">• Active · Vol {{ $state['clicker_volume'] }}%</span>
+                                @else
+                                    <span class="shrink-0 whitespace-nowrap font-mono text-[11px] text-ink-muted">• Standby</span>
+                                @endif
                             </a>
                         </div>
                     </div>

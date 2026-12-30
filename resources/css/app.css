@@ -82,3 +82,35 @@
         transition: none;
     }
 }
+
+.sonic-range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: var(--color-sand);
+    cursor: pointer;
+}
+
+.sonic-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    background: var(--color-plum);
+    border: 2px solid var(--color-paper);
+    box-shadow: 0 0 0 1px var(--color-plum);
+}
+
+.sonic-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: var(--color-plum);
+    border: 2px solid var(--color-paper);
+    border-radius: 0;
+    box-shadow: 0 0 0 1px var(--color-plum);
+}
+
+.sonic-range:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}

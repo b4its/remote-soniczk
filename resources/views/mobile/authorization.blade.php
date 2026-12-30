@@ -1,4 +1,10 @@
-<x-layouts.app title="SONIC-ZK · Zero-Knowledge Authorization" surface="alabaster">
+<x-layouts.app
+    title="SONIC-ZK · Zero-Knowledge Authorization"
+    surface="alabaster"
+    :eyewear-volume="$state['eyewear_volume']"
+    :clicker-enabled="$state['clicker_enabled']"
+    :clicker-volume="$state['clicker_volume']"
+>
     <header class="border-b border-hairline bg-alabaster px-6 py-4 sm:px-8">
         <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-ink">

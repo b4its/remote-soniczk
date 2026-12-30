@@ -1,4 +1,10 @@
-<x-layouts.app title="SONIC-ZK · Active Private Session" surface="obsidian">
+<x-layouts.app
+    title="SONIC-ZK · Active Private Session"
+    surface="obsidian"
+    :eyewear-volume="$state['eyewear_volume']"
+    :clicker-enabled="$state['clicker_enabled']"
+    :clicker-volume="$state['clicker_volume']"
+>
     <header class="border-b border-obsidian-border bg-obsidian px-6 py-4 sm:px-8">
         <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <a href="{{ route('app.ready') }}" class="inline-flex items-center gap-2.5 text-paper">
@@ -86,9 +92,43 @@
                         </div>
                         <div class="mt-6 flex items-center justify-between font-mono text-[11px] tracking-[0.1em] text-paper/65 uppercase">
                             <span>AUDIO SIGNAL</span>
+                            <span class="text-plum-soft">EYEWEAR VOL {{ $state['eyewear_volume'] }}%</span>
                             <span>LIVE</span>
                         </div>
                     </div>
+
+                    @if ($state['clicker_enabled'])
+                        <div class="mt-4 border border-obsidian-border bg-obsidian-panel p-4">
+                            <div class="flex items-center justify-between font-mono text-[10px] tracking-[0.08em] text-paper/70 uppercase">
+                                <span>POCKET CLICKER · 3-DOT BACKUP</span>
+                                <span class="text-plum-soft">CUE VOL {{ $state['clicker_volume'] }}%</span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-3 gap-2">
+                                @foreach ([
+                                    ['zone' => 'left', 'dots' => '•', 'label' => 'Left'],
+                                    ['zone' => 'center', 'dots' => '••', 'label' => 'Center'],
+                                    ['zone' => 'right', 'dots' => '•••', 'label' => 'Right'],
+                                ] as $dot)
+                                    @php $active = $state['selected_zone'] === $dot['zone']; @endphp
+                                    <button
+                                        type="button"
+                                        data-clicker-zone="{{ $dot['zone'] }}"
+                                        class="border px-3 py-2 font-mono text-xs transition-colors {{ $active ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/80 hover:border-plum-soft/60' }}"
+                                    >
+                                        <span class="block tracking-[0.15em]">{{ $dot['dots'] }}</span>
+                                        <span class="mt-0.5 block text-[10px] opacity-75 uppercase">{{ $dot['label'] }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @else
+                        <div class="mt-4 flex items-center justify-between border border-obsidian-border bg-obsidian-panel px-4 py-3 font-mono text-[10px] tracking-[0.08em] text-paper/60 uppercase">
+                            <span>POCKET CLICKER · STANDBY</span>
+                            <a href="{{ route('app.preferences') }}" class="text-plum-soft underline underline-offset-4 hover:text-paper">
+                                Enable in Preferences
+                            </a>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

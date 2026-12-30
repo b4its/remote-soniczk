@@ -1,4 +1,10 @@
-<x-layouts.app title="SONIC-ZK · Audio Receipt" surface="alabaster">
+<x-layouts.app
+    title="SONIC-ZK · Audio Receipt"
+    surface="alabaster"
+    :eyewear-volume="$state['eyewear_volume']"
+    :clicker-enabled="$state['clicker_enabled']"
+    :clicker-volume="$state['clicker_volume']"
+>
     <header class="border-b border-lavender-border bg-lavender px-6 py-5 sm:px-8">
         <div class="mx-auto max-w-5xl">
             <div class="flex items-center justify-between gap-4">
@@ -47,7 +53,9 @@
                             </div>
                             <div class="flex items-center justify-between py-3.5">
                                 <span class="text-ink-muted">Voice Readout Complete</span>
-                                <span class="font-medium text-ink">Yes</span>
+                                <span class="font-medium text-ink">
+                                    {{ $state['eyewear_volume'] > 0 ? "Yes (Vol {$state['eyewear_volume']}%)" : 'Muted (0%)' }}
+                                </span>
                             </div>
                         </div>
                     </div>
