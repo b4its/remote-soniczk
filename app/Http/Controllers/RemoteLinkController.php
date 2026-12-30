@@ -315,7 +315,7 @@ final class RemoteLinkController extends Controller
     public function command(Request $request, BankSonicBridge $bridge): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'action' => ['required', 'string', 'in:left,center,right,toggle_privacy_shield,mode,prev_recipient,next_recipient'],
+            'action' => ['required', 'string', 'in:left,center,right,toggle_privacy_shield,mode,prev_recipient,next_recipient,reset_atm'],
             'mode' => ['nullable', 'string', 'in:transfer,authorize'],
         ]);
 
@@ -341,7 +341,7 @@ final class RemoteLinkController extends Controller
 
         if ($state['bank_linked'] && $state['bank_token'] !== null) {
             $bankCommand = match ($action) {
-                'left', 'center', 'right', 'toggle_privacy_shield' => $action,
+                'left', 'center', 'right', 'toggle_privacy_shield', 'reset_atm' => $action,
                 default => null,
             };
 

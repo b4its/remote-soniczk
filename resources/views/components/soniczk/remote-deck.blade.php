@@ -21,6 +21,18 @@
     if ($activePending !== null && $remoteMode === 'transfer') {
         $remoteMode = 'authorize';
     }
+
+    $atm = is_array($snapshot['atm'] ?? null) ? $snapshot['atm'] : [];
+    $atmScreen = (string) ($atm['screen'] ?? 'menu');
+    $atmButtons = is_array($atm['buttons'] ?? null) ? $atm['buttons'] : [];
+    $defaultAtmButtons = [
+        'left' => ['label' => 'Kembali ke Pengaturan', 'hint' => '<-----------'],
+        'center' => ['label' => 'Tarik Tunai', 'hint' => '• TARIK TUNAI •'],
+        'right' => ['label' => 'Transfer', 'hint' => '----------->'],
+    ];
+    foreach (['left', 'center', 'right'] as $dirKey) {
+        $atmButtons[$dirKey] = array_merge($defaultAtmButtons[$dirKey], is_array($atmButtons[$dirKey] ?? null) ? $atmButtons[$dirKey] : []);
+    }
 @endphp
 
 <div
@@ -234,53 +246,71 @@
         @endif
     </div>
 
-    {{-- Physical 3-Button Remote Control Pad: KIRI · TENGAH · KANAN --}}
-    <div class="border-t border-obsidian-border pt-4">
-        <div class="mb-2.5 flex items-center justify-between font-mono text-[10px] tracking-[0.1em] text-paper/55 uppercase">
-            <span>REMOTE CONTROL PAD</span>
+    {{-- Physical 3-Button Remote Control Pad: KIRI · TENGAH · KANAN (Synced ATM Controls) --}}
+    <div class="border-t border-obsidian-border pt-4 space-y-3">
+        <div class="flex items-center justify-between font-mono text-[10px] tracking-[0.1em] text-paper/55 uppercase">
+            <span>ATM SYNCED REMOTE PAD</span>
             <span>KIRI · TENGAH · KANAN</span>
+        </div>
+
+        <div id="remote-atm-display" class="border border-obsidian-border bg-obsidian-panel p-3 space-y-1.5">
+            <div class="flex items-center justify-between gap-2 font-mono text-[10px]">
+                <span id="remote-atm-title" class="text-plum-soft uppercase">{{ $atm['title'] ?? 'MENU UTAMA ATM BANK SONIC-ZK' }}</span>
+                <span id="remote-atm-tag" class="border border-obsidian-border px-1.5 py-0.5 text-paper/70 uppercase">{{ $atm['status_tag'] ?? 'MENU UTAMA' }}</span>
+            </div>
+            <p id="remote-atm-prompt" class="text-xs text-paper/90">
+                {{ $atm['prompt'] ?? 'Pilih KIRI (Pengaturan), TENGAH (Tarik Tunai), atau KANAN (Transfer).' }}
+            </p>
         </div>
 
         <div class="grid grid-cols-3 gap-2.5" role="group" aria-label="Left Center Right Remote Controls">
             <button
                 type="button"
                 data-remote-paddle="left"
-                class="group border px-3 py-4 text-center transition-colors {{ $selectedZone === 'left' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
+                @disabled($atmScreen === 'withdraw_processing')
+                class="group border px-3 py-3.5 text-center transition-colors disabled:opacity-50 {{ $selectedZone === 'left' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
             >
-                <span class="block font-mono text-sm tracking-[0.15em]">◀ •</span>
+                <span class="block font-mono text-xs tracking-[0.1em]" data-remote-paddle-hint="left">{{ $atmButtons['left']['hint'] }}</span>
                 <span class="mt-1 block font-mono text-[11px] font-semibold tracking-[0.1em] uppercase">KIRI</span>
-                <span class="mt-0.5 block font-mono text-[10px] opacity-70">Rp 100K</span>
+                <span class="mt-0.5 block font-mono text-[10px] opacity-80 truncate" data-remote-paddle-label="left">{{ $atmButtons['left']['label'] }}</span>
             </button>
 
             <button
                 type="button"
                 data-remote-paddle="center"
-                class="group border px-3 py-4 text-center transition-colors {{ $selectedZone === 'center' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
+                @disabled($atmScreen === 'withdraw_processing')
+                class="group border px-3 py-3.5 text-center transition-colors disabled:opacity-50 {{ $selectedZone === 'center' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
             >
-                <span class="block font-mono text-sm tracking-[0.15em]">● ••</span>
+                <span class="block font-mono text-xs tracking-[0.1em]" data-remote-paddle-hint="center">{{ $atmButtons['center']['hint'] }}</span>
                 <span class="mt-1 block font-mono text-[11px] font-semibold tracking-[0.1em] uppercase">TENGAH</span>
-                <span class="mt-0.5 block font-mono text-[10px] opacity-70">Rp 300K</span>
+                <span class="mt-0.5 block font-mono text-[10px] opacity-80 truncate" data-remote-paddle-label="center">{{ $atmButtons['center']['label'] }}</span>
             </button>
 
             <button
                 type="button"
                 data-remote-paddle="right"
-                class="group border px-3 py-4 text-center transition-colors {{ $selectedZone === 'right' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
+                @disabled($atmScreen === 'withdraw_processing')
+                class="group border px-3 py-3.5 text-center transition-colors disabled:opacity-50 {{ $selectedZone === 'right' ? 'border-plum-soft bg-plum text-paper' : 'border-obsidian-border bg-obsidian-panel text-paper/85 hover:border-plum-soft' }}"
             >
-                <span class="block font-mono text-sm tracking-[0.15em]">••• ▶</span>
+                <span class="block font-mono text-xs tracking-[0.1em]" data-remote-paddle-hint="right">{{ $atmButtons['right']['hint'] }}</span>
                 <span class="mt-1 block font-mono text-[11px] font-semibold tracking-[0.1em] uppercase">KANAN</span>
-                <span class="mt-0.5 block font-mono text-[10px] opacity-70">Rp 500K</span>
+                <span class="mt-0.5 block font-mono text-[10px] opacity-80 truncate" data-remote-paddle-label="right">{{ $atmButtons['right']['label'] }}</span>
             </button>
         </div>
 
-        <div class="mt-3 flex items-center justify-between gap-2 text-[10px] font-mono text-paper/60 uppercase">
-            <span id="remote-paddle-status">READY · KEYS ← / ENTER / →</span>
-            <form method="POST" action="{{ route('remote.disconnect') }}">
-                @csrf
-                <button type="submit" class="text-terracotta hover:underline underline-offset-4 uppercase">
-                    Unpair Remote
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-paper/60 uppercase">
+            <span id="remote-paddle-status">READY · KEYS ← / ↓ / →</span>
+            <div class="flex items-center gap-3">
+                <button type="button" id="remote-atm-reset-btn" class="text-plum-soft hover:underline underline-offset-4 uppercase">
+                    Menu ATM ↻
                 </button>
-            </form>
+                <form method="POST" action="{{ route('remote.disconnect') }}">
+                    @csrf
+                    <button type="submit" class="text-terracotta hover:underline underline-offset-4 uppercase">
+                        Unpair Remote
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
 

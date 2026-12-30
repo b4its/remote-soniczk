@@ -140,6 +140,77 @@ it('pairs via scanned banksonic QR payload, displays Kiri Tengah Kanan remote de
         ->assertJsonPath('state.bank_snapshot.user.privacy_shield', true);
 });
 
+it('synchronizes ATM menu, withdrawal confirmation, and reset commands between soniczk deck and banksonic API', function (): void {
+    $amountSnapshot = mockBankSnapshot();
+    $amountSnapshot['atm'] = [
+        'screen' => 'withdraw_amount',
+        'title' => 'TARIK TUNAI · MASUKKAN NOMINAL',
+        'prompt' => 'Pilih nominal penarikan tunai yang Anda inginkan:',
+        'status_tag' => 'STEP 01 / NOMINAL',
+        'buttons' => [
+            'left' => ['label' => 'Kembali', 'hint' => '<-----------'],
+            'center' => ['label' => 'Rp 100.000', 'hint' => '• 100 RIBU •'],
+            'right' => ['label' => 'Rp 200.000', 'hint' => '----------->'],
+        ],
+    ];
+
+    $confirmSnapshot = mockBankSnapshot();
+    $confirmSnapshot['atm'] = [
+        'screen' => 'withdraw_confirm',
+        'title' => 'VERIFIKASI TARIK TUNAI',
+        'prompt' => 'Apakah Anda ingin menarik tunai sebesar Rp 100.000?',
+        'status_tag' => 'STEP 02 / VERIFIKASI',
+        'buttons' => [
+            'left' => ['label' => 'Tidak (Menu Utama)', 'hint' => '<-----------'],
+            'center' => ['label' => 'Tidak (Ubah Nominal)', 'hint' => '• BATAL •'],
+            'right' => ['label' => 'Iya, Tarik Tunai', 'hint' => '----------->'],
+        ],
+    ];
+
+    Http::fake([
+        '*/api/remote/quick-login' => Http::response([], 404),
+        '*/api/remote/pair-credentials' => Http::response([
+            'token' => 'atm-remote-tok',
+            'snapshot' => $amountSnapshot,
+        ], 200),
+        '*/api/remote/command' => Http::sequence()
+            ->push(['snapshot' => $confirmSnapshot], 200)
+            ->push(['snapshot' => mockBankSnapshot()], 200),
+        '*/api/remote/snapshot' => Http::response(['snapshot' => $amountSnapshot], 200),
+    ]);
+
+    $token = 'soniczk-atm-sync-token';
+
+    $this->withSession(['_token' => $token])
+        ->post(route('remote.quick-login'), [
+            '_token' => $token,
+            'account' => 'raka',
+        ])
+        ->assertRedirect(route('app.ready'));
+
+    $this->get(route('app.ready'))
+        ->assertOk()
+        ->assertSee('TARIK TUNAI · MASUKKAN NOMINAL')
+        ->assertSee('Rp 100.000')
+        ->assertSee('Rp 200.000');
+
+    $this->withSession(['_token' => $token])
+        ->postJson(route('remote.command'), [
+            '_token' => $token,
+            'action' => 'center',
+        ])
+        ->assertOk()
+        ->assertJsonPath('state.bank_snapshot.atm.screen', 'withdraw_confirm')
+        ->assertJsonPath('state.bank_snapshot.atm.prompt', 'Apakah Anda ingin menarik tunai sebesar Rp 100.000?');
+
+    $this->withSession(['_token' => $token])
+        ->postJson(route('remote.command'), [
+            '_token' => $token,
+            'action' => 'reset_atm',
+        ])
+        ->assertOk();
+});
+
 it('registers a first-time user with Name, 6-digit PIN, and optional fingerprint credential into an active session', function (): void {
     Http::fake([
         '*/api/remote/register' => Http::response([

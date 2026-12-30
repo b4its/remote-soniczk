@@ -977,12 +977,16 @@ function initRemoteDeck(settings, dirMeta) {
                 },
                 body: JSON.stringify(payload),
             });
+            const data = await res.json();
             if (!res.ok) {
+                if (paddleStatus && data?.message) {
+                    paddleStatus.textContent = data.message;
+                }
                 return null;
             }
-            const data = await res.json();
             if (data?.state?.bank_snapshot) {
                 renderLiveBankPreview(data.state.bank_snapshot);
+                syncRemoteDeckAtm(data.state.bank_snapshot);
             }
             return data;
         } catch {
@@ -1043,13 +1047,23 @@ function initRemoteDeck(settings, dirMeta) {
             playSpatialTone(meta.pan, meta.freq, 0.14, settings.eyewearVolume);
         }
 
-        const labelMap = { left: 'KIRI · Rp 100.000', center: 'TENGAH · Rp 300.000', right: 'KANAN · Rp 500.000' };
+        const labelMap = { left: 'KIRI', center: 'TENGAH', right: 'KANAN' };
         if (paddleStatus) {
-            paddleStatus.textContent = `SYNCED ${labelMap[zone] || 'TENGAH'}`;
+            paddleStatus.textContent = `SYNCING ATM ${labelMap[zone] || 'TENGAH'}...`;
         }
 
         postCommand({ action: zone });
     };
+
+    document.getElementById('remote-atm-reset-btn')?.addEventListener('click', () => {
+        postCommand({ action: 'reset_atm' });
+    });
+
+    document.querySelectorAll('[data-preview-atm-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            selectPaddle(btn.getAttribute('data-preview-atm-btn') || 'center');
+        });
+    });
 
     deck.querySelectorAll('[data-remote-paddle]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1099,17 +1113,66 @@ function initRemoteDeck(settings, dirMeta) {
     });
 }
 
+function syncRemoteDeckAtm(snapshot) {
+    const deck = document.getElementById('sonic-remote-deck');
+    const atm = snapshot?.atm;
+    if (!deck || !atm) {
+        return;
+    }
+
+    const titleEl = document.getElementById('remote-atm-title');
+    const tagEl = document.getElementById('remote-atm-tag');
+    const promptEl = document.getElementById('remote-atm-prompt');
+    const paddleStatus = document.getElementById('remote-paddle-status');
+    const isProcessing = atm.screen === 'withdraw_processing';
+
+    if (titleEl) {
+        titleEl.textContent = atm.title || '';
+    }
+    if (tagEl) {
+        tagEl.textContent = atm.status_tag || '';
+    }
+    if (promptEl) {
+        promptEl.textContent = atm.prompt || '';
+    }
+    if (paddleStatus) {
+        paddleStatus.textContent = isProcessing ? 'MOHON MENUNGGU · MEMPROSES...' : `ATM: ${atm.status_tag || 'MENU UTAMA'}`;
+    }
+
+    ['left', 'center', 'right'].forEach((dir) => {
+        const cfg = atm.buttons?.[dir];
+        const btn = deck.querySelector(`[data-remote-paddle="${dir}"]`);
+        if (btn) {
+            btn.disabled = isProcessing;
+        }
+        const hint = deck.querySelector(`[data-remote-paddle-hint="${dir}"]`);
+        const label = deck.querySelector(`[data-remote-paddle-label="${dir}"]`);
+        if (cfg) {
+            if (hint) {
+                hint.textContent = cfg.hint || '';
+            }
+            if (label) {
+                label.textContent = cfg.label || '';
+            }
+        }
+    });
+}
+
 function renderLiveBankPreview(snapshot) {
     const panel = document.getElementById('sonic-bank-preview-panel');
     if (!panel || !snapshot || !snapshot.user) {
         return;
     }
 
+    syncRemoteDeckAtm(snapshot);
+
     const user = snapshot.user || {};
     const device = snapshot.device || {};
+    const atm = snapshot.atm || {};
     const accounts = Array.isArray(snapshot.accounts) ? snapshot.accounts : [];
     const pending = Array.isArray(snapshot.pending_transfers) ? snapshot.pending_transfers : [];
     const recent = Array.isArray(snapshot.recent_transfers) ? snapshot.recent_transfers : [];
+    const recentLedger = Array.isArray(snapshot.recent_ledger) ? snapshot.recent_ledger : [];
     const shielded = Boolean(user.privacy_shield);
 
     const deckBalanceEl = document.getElementById('remote-live-balance');
@@ -1121,6 +1184,32 @@ function renderLiveBankPreview(snapshot) {
     if (totalEl && user.formatted_total_balance) {
         totalEl.textContent = user.formatted_total_balance;
     }
+
+    const atmTitleEl = document.getElementById('preview-atm-title');
+    if (atmTitleEl && atm.title) {
+        atmTitleEl.textContent = atm.title;
+    }
+    const atmPromptEl = document.getElementById('preview-atm-prompt');
+    if (atmPromptEl && atm.prompt) {
+        atmPromptEl.textContent = atm.prompt;
+    }
+    ['left', 'center', 'right'].forEach((dir) => {
+        const cfg = atm.buttons?.[dir];
+        const btn = panel.querySelector(`[data-preview-atm-btn="${dir}"]`);
+        if (btn) {
+            btn.disabled = atm.screen === 'withdraw_processing';
+        }
+        const hintEl = panel.querySelector(`[data-preview-atm-hint="${dir}"]`);
+        const labelEl = panel.querySelector(`[data-preview-atm-label="${dir}"]`);
+        if (cfg) {
+            if (hintEl) {
+                hintEl.textContent = cfg.hint || '';
+            }
+            if (labelEl) {
+                labelEl.textContent = cfg.label || '';
+            }
+        }
+    });
 
     const headerEl = document.getElementById('preview-user-header');
     if (headerEl) {
@@ -1154,8 +1243,8 @@ function renderLiveBankPreview(snapshot) {
     panel.querySelectorAll('[data-preview-zone]').forEach((slot) => {
         const active = slot.getAttribute('data-preview-zone') === activeDir;
         slot.className = active
-            ? 'border p-2.5 transition-colors border-plum bg-lavender text-plum'
-            : 'border p-2.5 transition-colors border-hairline bg-alabaster text-ink-muted';
+            ? 'border p-2.5 text-center transition-colors disabled:opacity-50 border-plum bg-lavender text-plum'
+            : 'border p-2.5 text-center transition-colors disabled:opacity-50 border-hairline bg-alabaster text-ink-muted hover:border-plum hover:text-plum';
     });
 
     const accountsList = document.getElementById('preview-accounts-list');
@@ -1194,45 +1283,79 @@ function renderLiveBankPreview(snapshot) {
     const transfersList = document.getElementById('preview-transfers-list');
     if (transfersList) {
         transfersList.textContent = '';
-        const combined = [...pending, ...recent].slice(0, 5);
-        if (combined.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'py-3 text-xs text-ink-muted';
-            empty.textContent = 'No recent transfers on this account yet. Stage a transfer using the remote deck above!';
-            transfersList.appendChild(empty);
-        } else {
-            combined.forEach((tx) => {
-                const isPending = tx.status === 'pending_authorization';
+        if (recentLedger.length > 0) {
+            recentLedger.slice(0, 5).forEach((entry) => {
                 const row = document.createElement('div');
                 row.className = 'py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs';
 
                 const left = document.createElement('div');
-                const recip = document.createElement('p');
-                recip.className = 'font-medium text-ink';
-                recip.textContent = `${tx.recipient_name || 'Recipient'} `;
-                const bank = document.createElement('span');
-                bank.className = 'font-mono text-[10px] text-ink-muted';
-                bank.textContent = `· ${tx.recipient_bank_code || 'SONIC'}`;
-                recip.appendChild(bank);
+                const title = document.createElement('p');
+                title.className = 'font-medium text-ink';
+                title.textContent = `${entry.counterparty_name || 'Entry'} `;
+                const cat = document.createElement('span');
+                cat.className = 'font-mono text-[10px] text-ink-muted';
+                cat.textContent = `· ${entry.category_label || ''}`;
+                title.appendChild(cat);
 
-                const ref = document.createElement('p');
-                ref.className = 'font-mono text-[10px] text-ink-muted';
-                ref.textContent = tx.nullifier ? `${tx.reference_code || ''} · ZKP ${tx.nullifier}` : (tx.reference_code || '');
-                left.append(recip, ref);
+                const meta = document.createElement('p');
+                meta.className = 'font-mono text-[10px] text-ink-muted';
+                meta.textContent = `${entry.occurred_at_human || ''} · ${entry.reference_code || ''}`;
+                left.append(title, meta);
 
                 const right = document.createElement('div');
                 right.className = 'text-right';
                 const amt = document.createElement('p');
-                amt.className = 'font-mono text-xs font-semibold text-ink sonic-tabular';
-                amt.textContent = tx.formatted_amount || '';
-                const tag = document.createElement('span');
-                tag.className = `inline-block font-mono text-[9px] uppercase px-1.5 py-0.5 ${isPending ? 'bg-obsidian text-plum-soft' : 'bg-lavender text-plum'}`;
-                tag.textContent = isPending ? 'Pending PIN' : 'Settled';
-                right.append(amt, tag);
+                amt.className = `font-mono text-xs font-semibold sonic-tabular ${entry.direction === 'credit' ? 'text-plum' : 'text-terracotta'}`;
+                amt.textContent = entry.formatted_signed_amount || '';
+                const bal = document.createElement('span');
+                bal.className = 'font-mono text-[10px] text-ink-muted';
+                bal.textContent = `Bal ${entry.balance_after_formatted || ''}`;
+                right.append(amt, bal);
 
                 row.append(left, right);
                 transfersList.appendChild(row);
             });
+        } else {
+            const combined = [...pending, ...recent].slice(0, 5);
+            if (combined.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'py-3 text-xs text-ink-muted';
+                empty.textContent = 'No recent transfers on this account yet. Stage a transfer or withdraw via ATM!';
+                transfersList.appendChild(empty);
+            } else {
+                combined.forEach((tx) => {
+                    const isPending = tx.status === 'pending_authorization';
+                    const row = document.createElement('div');
+                    row.className = 'py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs';
+
+                    const left = document.createElement('div');
+                    const recip = document.createElement('p');
+                    recip.className = 'font-medium text-ink';
+                    recip.textContent = `${tx.recipient_name || 'Recipient'} `;
+                    const bank = document.createElement('span');
+                    bank.className = 'font-mono text-[10px] text-ink-muted';
+                    bank.textContent = `· ${tx.recipient_bank_code || 'SONIC'}`;
+                    recip.appendChild(bank);
+
+                    const ref = document.createElement('p');
+                    ref.className = 'font-mono text-[10px] text-ink-muted';
+                    ref.textContent = tx.nullifier ? `${tx.reference_code || ''} · ZKP ${tx.nullifier}` : (tx.reference_code || '');
+                    left.append(recip, ref);
+
+                    const right = document.createElement('div');
+                    right.className = 'text-right';
+                    const amt = document.createElement('p');
+                    amt.className = 'font-mono text-xs font-semibold text-ink sonic-tabular';
+                    amt.textContent = tx.formatted_amount || '';
+                    const tag = document.createElement('span');
+                    tag.className = `inline-block font-mono text-[9px] uppercase px-1.5 py-0.5 ${isPending ? 'bg-obsidian text-plum-soft' : 'bg-lavender text-plum'}`;
+                    tag.textContent = isPending ? 'Pending PIN' : 'Settled';
+                    right.append(amt, tag);
+
+                    row.append(left, right);
+                    transfersList.appendChild(row);
+                });
+            }
         }
     }
 
@@ -1265,15 +1388,17 @@ function initBankPreview() {
                 headers: { Accept: 'application/json' },
             });
             if (!res.ok) {
-                return;
+                return null;
             }
             const data = await res.json();
             if (data?.snapshot) {
                 renderLiveBankPreview(data.snapshot);
+                return data.snapshot;
             }
         } catch {
             // Silently ignore transient poll failure.
         }
+        return null;
     };
 
     const loadBankIframe = async (target = 'dashboard') => {
@@ -1306,7 +1431,12 @@ function initBankPreview() {
         }
     };
 
-    syncBtn?.addEventListener('click', refreshSnapshot);
+    syncBtn?.addEventListener('click', async () => {
+        const snap = await refreshSnapshot();
+        if (snap) {
+            scheduleNextPoll(snap?.atm?.screen || 'menu');
+        }
+    });
 
     panel.querySelectorAll('[data-bank-preview-tab]').forEach((tab) => {
         tab.addEventListener('click', () => {
@@ -1333,9 +1463,22 @@ function initBankPreview() {
         });
     });
 
-    setInterval(() => {
-        if (!document.hidden) {
-            refreshSnapshot();
+    let pollHandle = null;
+
+    const scheduleNextPoll = (screen) => {
+        if (pollHandle !== null) {
+            clearTimeout(pollHandle);
         }
-    }, 3000);
+        const intervalMs = screen === 'withdraw_processing' ? 650 : 2500;
+        pollHandle = setTimeout(async () => {
+            if (!document.hidden) {
+                const snap = await refreshSnapshot();
+                scheduleNextPoll(snap?.atm?.screen || 'menu');
+            } else {
+                scheduleNextPoll('menu');
+            }
+        }, intervalMs);
+    };
+
+    scheduleNextPoll('menu');
 }

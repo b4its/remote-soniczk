@@ -10,6 +10,18 @@
     $accounts = is_array($snapshot['accounts'] ?? null) ? $snapshot['accounts'] : [];
     $pendingTransfers = is_array($snapshot['pending_transfers'] ?? null) ? $snapshot['pending_transfers'] : [];
     $recentTransfers = is_array($snapshot['recent_transfers'] ?? null) ? $snapshot['recent_transfers'] : [];
+    $recentLedger = is_array($snapshot['recent_ledger'] ?? null) ? $snapshot['recent_ledger'] : [];
+    $atm = is_array($snapshot['atm'] ?? null) ? $snapshot['atm'] : [];
+    $atmScreen = (string) ($atm['screen'] ?? 'menu');
+    $atmButtons = is_array($atm['buttons'] ?? null) ? $atm['buttons'] : [];
+    $defaultAtmButtons = [
+        'left' => ['label' => 'Kembali ke Pengaturan', 'sub' => 'KIRI', 'hint' => '<-----------'],
+        'center' => ['label' => 'Tarik Tunai', 'sub' => 'TENGAH', 'hint' => '• TARIK TUNAI •'],
+        'right' => ['label' => 'Transfer', 'sub' => 'KANAN', 'hint' => '----------->'],
+    ];
+    foreach (['left', 'center', 'right'] as $dirKey) {
+        $atmButtons[$dirKey] = array_merge($defaultAtmButtons[$dirKey], is_array($atmButtons[$dirKey] ?? null) ? $atmButtons[$dirKey] : []);
+    }
     $isShielded = (bool) ($bankUser['privacy_shield'] ?? false);
     $activeDirection = (string) ($bankUser['spatial_direction'] ?? $state['selected_zone'] ?? 'center');
     $combinedTransfers = array_slice(array_merge($pendingTransfers, $recentTransfers), 0, 5);
@@ -175,66 +187,93 @@
             </div>
         </div>
 
-        {{-- Live Spatial Rail Sync + Transfers Preview --}}
+        {{-- Live Synced ATM Screen Mirror + Transfers/Ledger Feed --}}
         <div class="grid gap-5 lg:grid-cols-12">
-            <div class="lg:col-span-5 border border-hairline bg-paper p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                    <span class="sonic-label text-ink-muted">BANK SPATIAL RAIL SYNC</span>
-                    <span id="preview-nullifier" class="font-mono text-[10px] text-plum">{{ $snapshot['latest_nullifier'] ?? '7B4C…92E1' }}</span>
+            <div class="lg:col-span-6 border border-hairline bg-paper p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="preview-atm-title" class="sonic-label text-plum">{{ $atm['title'] ?? 'MENU UTAMA ATM BANK SONIC-ZK' }}</span>
+                    <span id="preview-nullifier" class="font-mono text-[10px] text-ink-muted">{{ $snapshot['latest_nullifier'] ?? '7B4C…92E1' }}</span>
                 </div>
+                <p id="preview-atm-prompt" class="border border-hairline bg-alabaster px-3.5 py-2.5 text-xs font-medium text-ink">
+                    {{ $atm['prompt'] ?? 'Silakan pilih layanan perbankan dengan tombol KIRI, TENGAH, atau KANAN.' }}
+                </p>
                 <div class="grid grid-cols-3 gap-2 text-center">
-                    @foreach ([
-                        ['zone' => 'left', 'label' => 'KIRI', 'amount' => 'Rp 100.000'],
-                        ['zone' => 'center', 'label' => 'TENGAH', 'amount' => 'Rp 300.000'],
-                        ['zone' => 'right', 'label' => 'KANAN', 'amount' => 'Rp 500.000'],
-                    ] as $rail)
-                        @php $isRailActive = $activeDirection === $rail['zone']; @endphp
-                        <div
-                            data-preview-zone="{{ $rail['zone'] }}"
-                            class="border p-2.5 transition-colors {{ $isRailActive ? 'border-plum bg-lavender text-plum' : 'border-hairline bg-alabaster text-ink-muted' }}"
+                    @foreach (['left' => 'KIRI', 'center' => 'TENGAH', 'right' => 'KANAN'] as $zoneKey => $zoneDir)
+                        @php $isRailActive = $activeDirection === $zoneKey; @endphp
+                        <button
+                            type="button"
+                            data-preview-zone="{{ $zoneKey }}"
+                            data-preview-atm-btn="{{ $zoneKey }}"
+                            @disabled($atmScreen === 'withdraw_processing')
+                            class="border p-2.5 text-center transition-colors disabled:opacity-50 {{ $isRailActive ? 'border-plum bg-lavender text-plum' : 'border-hairline bg-alabaster text-ink-muted hover:border-plum hover:text-plum' }}"
                         >
-                            <span class="block font-mono text-[10px] font-semibold uppercase">{{ $rail['label'] }}</span>
-                            <span class="mt-0.5 block font-mono text-[11px]">{{ $rail['amount'] }}</span>
-                        </div>
+                            <span class="block font-mono text-[9px] uppercase" data-preview-atm-hint="{{ $zoneKey }}">{{ $atmButtons[$zoneKey]['hint'] }}</span>
+                            <span class="mt-0.5 block font-mono text-[10px] font-semibold uppercase">{{ $zoneDir }}</span>
+                            <span class="mt-0.5 block font-mono text-[10px] truncate" data-preview-atm-label="{{ $zoneKey }}">{{ $atmButtons[$zoneKey]['label'] }}</span>
+                        </button>
                     @endforeach
                 </div>
             </div>
 
-            <div class="lg:col-span-7 border border-hairline bg-paper p-4 space-y-3">
+            <div class="lg:col-span-6 border border-hairline bg-paper p-4 space-y-3">
                 <div class="flex items-center justify-between">
-                    <span class="sonic-label text-ink-muted">RECENT &amp; PENDING BANK TRANSFERS</span>
+                    <span class="sonic-label text-ink-muted">RECENT BANK &amp; ATM ACTIVITY</span>
                     <span class="font-mono text-[10px] text-ink-muted uppercase">
-                        {{ count($pendingTransfers) }} pending · {{ count($recentTransfers) }} settled
+                        {{ count($pendingTransfers) }} pending · {{ $recentLedger !== [] ? count($recentLedger) : count($recentTransfers) }} settled
                     </span>
                 </div>
                 <div id="preview-transfers-list" class="divide-y divide-hairline">
-                    @forelse ($combinedTransfers as $tx)
-                        @php $isPending = ($tx['status'] ?? '') === 'pending_authorization'; @endphp
-                        <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div>
-                                <p class="font-medium text-ink">
-                                    {{ $tx['recipient_name'] ?? 'Recipient' }}
-                                    <span class="font-mono text-[10px] text-ink-muted">· {{ $tx['recipient_bank_code'] ?? 'SONIC' }}</span>
-                                </p>
-                                <p class="font-mono text-[10px] text-ink-muted">
-                                    {{ $tx['reference_code'] ?? '' }}
-                                    @if (!empty($tx['nullifier']))
-                                        · ZKP {{ $tx['nullifier'] }}
-                                    @endif
-                                </p>
+                    @if ($recentLedger !== [])
+                        @foreach (array_slice($recentLedger, 0, 5) as $entry)
+                            <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div>
+                                    <p class="font-medium text-ink">
+                                        {{ $entry['counterparty_name'] ?? 'Entry' }}
+                                        <span class="font-mono text-[10px] text-ink-muted">· {{ $entry['category_label'] ?? '' }}</span>
+                                    </p>
+                                    <p class="font-mono text-[10px] text-ink-muted">
+                                        {{ $entry['occurred_at_human'] ?? '' }} · {{ $entry['reference_code'] ?? '' }}
+                                    </p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="font-mono text-xs font-semibold sonic-tabular {{ ($entry['direction'] ?? 'debit') === 'credit' ? 'text-plum' : 'text-terracotta' }}">
+                                        {{ $entry['formatted_signed_amount'] ?? '' }}
+                                    </p>
+                                    <span class="font-mono text-[10px] text-ink-muted">
+                                        Bal {{ $entry['balance_after_formatted'] ?? '' }}
+                                    </span>
+                                </div>
                             </div>
-                            <div class="text-right">
-                                <p class="font-mono text-xs font-semibold text-ink sonic-tabular">{{ $tx['formatted_amount'] ?? '' }}</p>
-                                <span class="inline-block font-mono text-[9px] uppercase px-1.5 py-0.5 {{ $isPending ? 'bg-obsidian text-plum-soft' : 'bg-lavender text-plum' }}">
-                                    {{ $isPending ? 'Pending PIN' : 'Settled' }}
-                                </span>
+                        @endforeach
+                    @else
+                        @forelse ($combinedTransfers as $tx)
+                            @php $isPending = ($tx['status'] ?? '') === 'pending_authorization'; @endphp
+                            <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div>
+                                    <p class="font-medium text-ink">
+                                        {{ $tx['recipient_name'] ?? 'Recipient' }}
+                                        <span class="font-mono text-[10px] text-ink-muted">· {{ $tx['recipient_bank_code'] ?? 'SONIC' }}</span>
+                                    </p>
+                                    <p class="font-mono text-[10px] text-ink-muted">
+                                        {{ $tx['reference_code'] ?? '' }}
+                                        @if (!empty($tx['nullifier']))
+                                            · ZKP {{ $tx['nullifier'] }}
+                                        @endif
+                                    </p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="font-mono text-xs font-semibold text-ink sonic-tabular">{{ $tx['formatted_amount'] ?? '' }}</p>
+                                    <span class="inline-block font-mono text-[9px] uppercase px-1.5 py-0.5 {{ $isPending ? 'bg-obsidian text-plum-soft' : 'bg-lavender text-plum' }}">
+                                        {{ $isPending ? 'Pending PIN' : 'Settled' }}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
-                    @empty
-                        <p class="py-3 text-xs text-ink-muted">
-                            No recent transfers on this account yet. Stage a transfer using the remote deck above!
-                        </p>
-                    @endforelse
+                        @empty
+                            <p class="py-3 text-xs text-ink-muted">
+                                No recent transfers on this account yet. Stage a transfer or withdraw via ATM!
+                            </p>
+                        @endforelse
+                    @endif
                 </div>
             </div>
         </div>
