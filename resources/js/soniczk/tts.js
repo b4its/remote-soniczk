@@ -325,6 +325,35 @@ function extractTouchPhrase(target) {
     };
 }
 
+const ACTION_SELECTOR = [
+    'button',
+    'a[href]',
+    '[role="tab"]',
+    '[role="radio"]',
+    '[role="button"]',
+    'input[type="submit"]',
+    'input[type="button"]',
+    'input[type="reset"]',
+    'input[type="checkbox"]',
+    'input[type="radio"]',
+    'input[type="file"]',
+    'label[for="qr-image-upload"]',
+].join(', ');
+
+let armedElement = null;
+let lastDisarmedAt = 0;
+let lastPointerControl = null;
+let lastPointerAt = 0;
+let skipNextFocusEl = null;
+
+function disarmCurrentControl() {
+    if (armedElement) {
+        armedElement.removeAttribute('data-tts-armed');
+        armedElement = null;
+        lastDisarmedAt = Date.now();
+    }
+}
+
 export function initTouchToSpeak(getVolume) {
     if ('speechSynthesis' in window) {
         const refreshVoices = () => {
@@ -346,7 +375,30 @@ export function initTouchToSpeak(getVolume) {
         }, 1200);
     }
 
-    const speakFromEvent = (evt) => {
+    const speakFromNonActionEvent = (evt) => {
+        if (!(evt.target instanceof Element)) {
+            return;
+        }
+        const actionEl = evt.target.closest(ACTION_SELECTOR);
+        if (actionEl) {
+            if (evt.type === 'pointerdown') {
+                lastPointerControl = actionEl;
+                lastPointerAt = Date.now();
+                return;
+            }
+            if (evt.type === 'focusin') {
+                if (skipNextFocusEl === actionEl) {
+                    skipNextFocusEl = null;
+                    return;
+                }
+                if (lastPointerControl === actionEl && Date.now() - lastPointerAt < 450) {
+                    return;
+                }
+            }
+        } else if (evt.type === 'pointerdown') {
+            disarmCurrentControl();
+        }
+
         const { text, pan, el } = extractTouchPhrase(evt.target);
         if (!text || !el) {
             return;
@@ -361,6 +413,44 @@ export function initTouchToSpeak(getVolume) {
         speakTts(text, volume, pan);
     };
 
-    document.addEventListener('pointerdown', speakFromEvent, { passive: true });
-    document.addEventListener('focusin', speakFromEvent, { passive: true });
+    const handleDoubleTapCapture = (evt) => {
+        if (!(evt.target instanceof Element) || evt.isTrusted === false) {
+            return;
+        }
+        const actionEl = evt.target.closest(ACTION_SELECTOR);
+        if (!actionEl) {
+            return;
+        }
+        if (actionEl.matches('[disabled], [aria-disabled="true"]') || actionEl.closest('[data-tts-direct]')) {
+            return;
+        }
+        if (actionEl.matches('input[type="file"]') && Date.now() - lastDisarmedAt < 250) {
+            return;
+        }
+
+        if (armedElement !== actionEl) {
+            evt.preventDefault();
+            evt.stopPropagation();
+            evt.stopImmediatePropagation();
+
+            disarmCurrentControl();
+            armedElement = actionEl;
+            actionEl.setAttribute('data-tts-armed', 'true');
+            skipNextFocusEl = actionEl;
+            actionEl.focus?.({ preventScroll: true });
+
+            const { text, pan } = extractTouchPhrase(actionEl);
+            const spoken = text ? `${text}. Ketuk sekali lagi untuk memilih.` : 'Ketuk sekali lagi untuk memilih.';
+            const volume = typeof getVolume === 'function' ? getVolume() : 65;
+            speakTts(spoken, volume, pan);
+            return;
+        }
+
+        // Second tap confirms the action: clear armed state so subsequent screen buttons require 2 taps too.
+        disarmCurrentControl();
+    };
+
+    document.addEventListener('click', handleDoubleTapCapture, { capture: true });
+    document.addEventListener('pointerdown', speakFromNonActionEvent, { passive: true });
+    document.addEventListener('focusin', speakFromNonActionEvent, { passive: true });
 }

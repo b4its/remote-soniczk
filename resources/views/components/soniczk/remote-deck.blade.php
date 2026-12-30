@@ -249,7 +249,7 @@
     {{-- Physical 3-Button Remote Control Pad: KIRI · TENGAH · KANAN (Synced ATM Controls) --}}
     <div class="border-t border-obsidian-border pt-4 space-y-3">
         <div class="flex items-center justify-between font-mono text-[10px] tracking-[0.1em] text-paper/55 uppercase">
-            <span>ATM SYNCED REMOTE PAD</span>
+            <span data-tts="Mode aksesibilitas tunanetra, pencet satu kali untuk suara, pencet dua kali untuk aksi">1× SUARA · 2× AKSI</span>
             <span>KIRI · TENGAH · KANAN</span>
         </div>
 

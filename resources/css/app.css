@@ -55,6 +55,17 @@
         outline: 2px solid var(--color-plum);
         outline-offset: 2px;
     }
+
+    [data-tts-armed='true'] {
+        outline: 3px solid var(--color-plum);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-plum) 24%, transparent);
+    }
+
+    .bg-obsidian [data-tts-armed='true'] {
+        outline-color: var(--color-plum-soft);
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-plum-soft) 32%, transparent);
+    }
 }
 
 .sonic-label {
