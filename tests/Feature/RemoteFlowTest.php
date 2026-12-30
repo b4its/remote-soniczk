@@ -81,7 +81,7 @@ it('shows camera QR scanner, unique remote code, quick test accounts, and regist
         ->assertSee('Andi Wijaya');
 });
 
-it('pairs via scanned banksonic QR payload, displays Kiri Tengah Kanan remote deck, cycles recipients, and toggles privacy shield', function (): void {
+it('pairs via scanned banksonic QR payload, displays Left Center Right remote deck, cycles recipients, and toggles privacy shield', function (): void {
     Http::fake([
         '*/api/remote/pair-code' => Http::response([
             'token' => 'remote-token-xyz',
@@ -115,9 +115,9 @@ it('pairs via scanned banksonic QR payload, displays Kiri Tengah Kanan remote de
 
     $this->get(route('app.ready'))
         ->assertOk()
-        ->assertSee('KIRI')
-        ->assertSee('TENGAH')
-        ->assertSee('KANAN')
+        ->assertSee('LEFT')
+        ->assertSee('CENTER')
+        ->assertSee('RIGHT')
         ->assertSee('Siti Nurhaliza')
         ->assertSee('Rp 24.750.000')
         ->assertSee('RMT-XYZ999')
@@ -144,12 +144,12 @@ it('synchronizes ATM menu, withdrawal confirmation, and reset commands between s
     $amountSnapshot = mockBankSnapshot();
     $amountSnapshot['atm'] = [
         'screen' => 'withdraw_amount',
-        'title' => 'TARIK TUNAI · MASUKKAN NOMINAL',
-        'prompt' => 'Pilih nominal penarikan tunai yang Anda inginkan:',
-        'status_tag' => 'STEP 01 / NOMINAL',
+        'title' => 'CASH WITHDRAWAL · SELECT AMOUNT',
+        'prompt' => 'Please select your desired cash withdrawal amount:',
+        'status_tag' => 'STEP 01 / AMOUNT',
         'buttons' => [
-            'left' => ['label' => 'Kembali', 'hint' => '<-----------'],
-            'center' => ['label' => 'Rp 100.000', 'hint' => '• 100 RIBU •'],
+            'left' => ['label' => 'Back', 'hint' => '<-----------'],
+            'center' => ['label' => 'Rp 100.000', 'hint' => '• 100K IDR •'],
             'right' => ['label' => 'Rp 200.000', 'hint' => '----------->'],
         ],
     ];
@@ -157,13 +157,13 @@ it('synchronizes ATM menu, withdrawal confirmation, and reset commands between s
     $confirmSnapshot = mockBankSnapshot();
     $confirmSnapshot['atm'] = [
         'screen' => 'withdraw_confirm',
-        'title' => 'VERIFIKASI TARIK TUNAI',
-        'prompt' => 'Apakah Anda ingin menarik tunai sebesar Rp 100.000?',
-        'status_tag' => 'STEP 02 / VERIFIKASI',
+        'title' => 'VERIFY CASH WITHDRAWAL',
+        'prompt' => 'Would you like to withdraw Rp 100.000 in cash?',
+        'status_tag' => 'STEP 02 / VERIFY',
         'buttons' => [
-            'left' => ['label' => 'Tidak (Menu Utama)', 'hint' => '<-----------'],
-            'center' => ['label' => 'Tidak (Ubah Nominal)', 'hint' => '• BATAL •'],
-            'right' => ['label' => 'Iya, Tarik Tunai', 'hint' => '----------->'],
+            'left' => ['label' => 'No (Main Menu)', 'hint' => '<-----------'],
+            'center' => ['label' => 'No (Change Amount)', 'hint' => '• CANCEL •'],
+            'right' => ['label' => 'Yes, Withdraw Cash', 'hint' => '----------->'],
         ],
     ];
 
@@ -190,7 +190,7 @@ it('synchronizes ATM menu, withdrawal confirmation, and reset commands between s
 
     $this->get(route('app.ready'))
         ->assertOk()
-        ->assertSee('TARIK TUNAI · MASUKKAN NOMINAL')
+        ->assertSee('CASH WITHDRAWAL · SELECT AMOUNT')
         ->assertSee('Rp 100.000')
         ->assertSee('Rp 200.000');
 
@@ -201,7 +201,7 @@ it('synchronizes ATM menu, withdrawal confirmation, and reset commands between s
         ])
         ->assertOk()
         ->assertJsonPath('state.bank_snapshot.atm.screen', 'withdraw_confirm')
-        ->assertJsonPath('state.bank_snapshot.atm.prompt', 'Apakah Anda ingin menarik tunai sebesar Rp 100.000?');
+        ->assertJsonPath('state.bank_snapshot.atm.prompt', 'Would you like to withdraw Rp 100.000 in cash?');
 
     $this->withSession(['_token' => $token])
         ->postJson(route('remote.command'), [

@@ -19,7 +19,7 @@
                 @if ($state['bank_linked'])
                     <a
                         href="{{ route('remote.open-bank') }}"
-                        data-tts="Buka halaman Bank SONIC-ZK"
+                        data-tts="Open Bank SONIC-ZK page"
                         title="Redirect directly to {{ $bankPublicUrl }}"
                         class="border border-plum bg-plum px-3 py-1.5 font-mono text-[10px] text-paper uppercase transition-colors hover:bg-plum-hover"
                     >
@@ -81,7 +81,7 @@
                         aria-label="Tap NFC Pad to begin private session"
                     >
                         <x-soniczk.nfc-pad-graphic />
-                        <span class="mt-3 sonic-label text-ink-muted">OPEN KIRI · TENGAH · KANAN REMOTE</span>
+                        <span class="mt-3 sonic-label text-ink-muted">OPEN LEFT · CENTER · RIGHT REMOTE</span>
                     </a>
 
                     <div class="mt-6">
@@ -195,7 +195,7 @@
                                         <button
                                             type="button"
                                             id="open-remote-qr-camera-btn"
-                                            data-tts="Buka kamera untuk memindai kode QR Bank SONIC-ZK"
+                                            data-tts="Open camera to scan Bank SONIC-ZK QR code"
                                             class="bg-plum px-4 py-2.5 font-mono text-xs text-paper uppercase transition-colors hover:bg-plum-hover"
                                         >
                                             Open Camera to Scan QR

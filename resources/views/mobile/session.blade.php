@@ -32,7 +32,7 @@
                         Private Audio Active • Screen Hidden
                     </h1>
                     <p class="mt-3 text-sm leading-relaxed text-paper/70">
-                        Use the Kiri, Tengah, and Kanan remote buttons to choose an amount cue and confirm your transaction privately.
+                        Use the Left, Center, and Right remote buttons to choose an amount cue and confirm your transaction privately.
                     </p>
 
                     {{-- Zone selection form (maps spatial audio cue to ZKP handshake / Bank Transfer) --}}
@@ -40,12 +40,12 @@
                         @csrf
                         <input type="hidden" id="session_zone_input" name="zone" value="{{ $state['selected_zone'] }}">
 
-                        <p class="sonic-label text-paper/55">SPATIAL REMOTE SELECTION (KIRI · TENGAH · KANAN)</p>
+                        <p class="sonic-label text-paper/55">SPATIAL REMOTE SELECTION (LEFT · CENTER · RIGHT)</p>
                         <div class="mt-2.5 grid grid-cols-3 gap-2">
                             @foreach ([
-                                ['zone' => 'left', 'dir' => 'Kiri · Left', 'amount' => 'Rp 100.000'],
-                                ['zone' => 'center', 'dir' => 'Tengah · Center', 'amount' => 'Rp 300.000'],
-                                ['zone' => 'right', 'dir' => 'Kanan · Right', 'amount' => 'Rp 500.000'],
+                                ['zone' => 'left', 'dir' => 'Left', 'amount' => 'Rp 100.000'],
+                                ['zone' => 'center', 'dir' => 'Center', 'amount' => 'Rp 300.000'],
+                                ['zone' => 'right', 'dir' => 'Right', 'amount' => 'Rp 500.000'],
                             ] as $item)
                                 @php $active = $state['selected_zone'] === $item['zone']; @endphp
                                 <button
@@ -105,9 +105,9 @@
                             </div>
                             <div class="mt-3 grid grid-cols-3 gap-2">
                                 @foreach ([
-                                    ['zone' => 'left', 'dots' => '•', 'label' => 'Kiri / Left'],
-                                    ['zone' => 'center', 'dots' => '••', 'label' => 'Tengah / Center'],
-                                    ['zone' => 'right', 'dots' => '•••', 'label' => 'Kanan / Right'],
+                                    ['zone' => 'left', 'dots' => '•', 'label' => 'Left'],
+                                    ['zone' => 'center', 'dots' => '••', 'label' => 'Center'],
+                                    ['zone' => 'right', 'dots' => '•••', 'label' => 'Right'],
                                 ] as $dot)
                                     @php $active = $state['selected_zone'] === $dot['zone']; @endphp
                                     <button

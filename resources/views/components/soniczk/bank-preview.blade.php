@@ -15,9 +15,9 @@
     $atmScreen = (string) ($atm['screen'] ?? 'menu');
     $atmButtons = is_array($atm['buttons'] ?? null) ? $atm['buttons'] : [];
     $defaultAtmButtons = [
-        'left' => ['label' => 'Kembali ke Pengaturan', 'sub' => 'KIRI', 'hint' => '<-----------'],
-        'center' => ['label' => 'Tarik Tunai', 'sub' => 'TENGAH', 'hint' => '• TARIK TUNAI •'],
-        'right' => ['label' => 'Transfer', 'sub' => 'KANAN', 'hint' => '----------->'],
+        'left' => ['label' => 'Back to Settings', 'sub' => 'LEFT', 'hint' => '<-----------'],
+        'center' => ['label' => 'Cash Withdrawal', 'sub' => 'CENTER', 'hint' => '• WITHDRAW •'],
+        'right' => ['label' => 'Transfer', 'sub' => 'RIGHT', 'hint' => '----------->'],
     ];
     foreach (['left', 'center', 'right'] as $dirKey) {
         $atmButtons[$dirKey] = array_merge($defaultAtmButtons[$dirKey], is_array($atmButtons[$dirKey] ?? null) ? $atmButtons[$dirKey] : []);
@@ -47,7 +47,7 @@
                 </span>
             </div>
             <p class="text-xs text-ink-muted">
-                Every action on the remote (<span class="font-mono text-ink">KIRI · TENGAH · KANAN</span>, shield, transfer) syncs directly into Bank SONIC-ZK.
+                Every action on the remote (<span class="font-mono text-ink">LEFT · CENTER · RIGHT</span>, shield, transfer) syncs directly into Bank SONIC-ZK.
             </p>
         </div>
 
@@ -184,14 +184,14 @@
         <div class="grid gap-5 lg:grid-cols-12">
             <div class="lg:col-span-6 border border-hairline bg-paper p-4 space-y-3">
                 <div class="flex items-center justify-between gap-2">
-                    <span id="preview-atm-title" class="sonic-label text-plum">{{ $atm['title'] ?? 'MENU UTAMA ATM BANK SONIC-ZK' }}</span>
+                    <span id="preview-atm-title" class="sonic-label text-plum">{{ $atm['title'] ?? 'BANK SONIC-ZK ATM MAIN MENU' }}</span>
                     <span id="preview-nullifier" class="font-mono text-[10px] text-ink-muted">{{ $snapshot['latest_nullifier'] ?? '7B4C…92E1' }}</span>
                 </div>
                 <p id="preview-atm-prompt" class="border border-hairline bg-alabaster px-3.5 py-2.5 text-xs font-medium text-ink">
-                    {{ $atm['prompt'] ?? 'Silakan pilih layanan perbankan dengan tombol KIRI, TENGAH, atau KANAN.' }}
+                    {{ $atm['prompt'] ?? 'Please select a banking service using the LEFT, CENTER, or RIGHT button.' }}
                 </p>
                 <div class="grid grid-cols-3 gap-2 text-center">
-                    @foreach (['left' => 'KIRI', 'center' => 'TENGAH', 'right' => 'KANAN'] as $zoneKey => $zoneDir)
+                    @foreach (['left' => 'LEFT', 'center' => 'CENTER', 'right' => 'RIGHT'] as $zoneKey => $zoneDir)
                         @php $isRailActive = $activeDirection === $zoneKey; @endphp
                         <button
                             type="button"

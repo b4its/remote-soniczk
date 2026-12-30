@@ -1036,9 +1036,9 @@ function initRemoteDeck(settings, dirMeta) {
             playSpatialTone(meta.pan, meta.freq, 0.14, settings.eyewearVolume);
         }
 
-        const labelMap = { left: 'KIRI', center: 'TENGAH', right: 'KANAN' };
+        const labelMap = { left: 'LEFT', center: 'CENTER', right: 'RIGHT' };
         if (paddleStatus) {
-            paddleStatus.textContent = `SYNCING ATM ${labelMap[zone] || 'TENGAH'}...`;
+            paddleStatus.textContent = `SYNCING ATM ${labelMap[zone] || 'CENTER'}...`;
         }
 
         postCommand({ action: zone });
@@ -1130,7 +1130,7 @@ function syncRemoteDeckAtm(snapshot) {
         promptEl.textContent = atm.prompt || '';
     }
     if (paddleStatus) {
-        paddleStatus.textContent = isProcessing ? 'MOHON MENUNGGU · MEMPROSES...' : `ATM: ${atm.status_tag || 'MENU UTAMA'}`;
+        paddleStatus.textContent = isProcessing ? 'PLEASE WAIT · PROCESSING...' : `ATM: ${atm.status_tag || 'MAIN MENU'}`;
     }
 
     if (prevScreen !== '' && prevScreen !== atm.screen && atm.prompt) {
