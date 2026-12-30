@@ -1,0 +1,131 @@
+name: Deploy SONIC-ZK to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-remote-soniczk
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, Build & Deploy to remote-soniczk.b4its.cloud
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, dom, xml
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Composer dependencies and run Pest tests
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          php artisan test --compact
+          rm -f .env
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install NPM dependencies and build Vite assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure SSH deploy key
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -P "" -f ~/.ssh/deploy_key >/dev/null
+          ssh-keyscan -p "${SSH_PORT}" -H "${SSH_HOST}" >> ~/.ssh/known_hosts
+
+      - name: Sync application and built assets via rsync
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_TARGET_DIR: ${{ secrets.SSH_TARGET_DIR }}
+        run: |
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.claude/' \
+            --exclude='.mcp.json' \
+            --exclude='AGENTS.md' \
+            --exclude='CLAUDE.md' \
+            --exclude='boost.json' \
+            --exclude='Makefile' \
+            --exclude='Dockerfile' \
+            --exclude='.dockerignore' \
+            --exclude='docker-compose.yml' \
+            --exclude='docker/' \
+            --exclude='.env' \
+            --exclude='node_modules/' \
+            --exclude='vendor/' \
+            --exclude='bootstrap/cache/*.php' \
+            --exclude='storage/*.key' \
+            --exclude='storage/app/' \
+            --exclude='storage/framework/sessions/*' \
+            --exclude='storage/framework/views/*' \
+            --exclude='storage/framework/testing/' \
+            --exclude='storage/logs/*' \
+            --exclude='database/database.sqlite' \
+            --exclude='public/hot' \
+            ./ "${SSH_USER}@${SSH_HOST}:${SSH_TARGET_DIR}/"
+
+      - name: Install production PHP dependencies and optimize Laravel
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_TARGET_DIR: ${{ secrets.SSH_TARGET_DIR }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" "${SSH_USER}@${SSH_HOST}" bash -s << EOF
+            set -euo pipefail
+            cd "${SSH_TARGET_DIR}"
+            PHP_BIN="/opt/alt/php84/usr/bin/php"
+            [ -x "\$PHP_BIN" ] || PHP_BIN="/usr/bin/php"
+            mkdir -p database storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+            touch database/database.sqlite
+            \$PHP_BIN /usr/local/bin/composer install --no-dev --optimize-autoloader --no-interaction
+            \$PHP_BIN artisan migrate --force
+            \$PHP_BIN artisan optimize:clear
+            \$PHP_BIN artisan config:cache
+            \$PHP_BIN artisan route:cache
+            \$PHP_BIN artisan view:cache
+            chmod -R 775 storage bootstrap/cache database
+          EOF
+
+      - name: Verify live production endpoint
+        run: |
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" https://remote-soniczk.b4its.cloud/)
+            echo "Attempt ${attempt} — Live HTTP status: $code"
+            if [ "$code" -eq 200 ]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
