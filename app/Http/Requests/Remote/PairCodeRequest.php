@@ -19,7 +19,8 @@ class PairCodeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pairing_code' => ['required', 'string', 'size:6'],
+            'pairing_code' => ['required', 'string', 'min:6', 'max:64'],
+            'remote_code' => ['nullable', 'string', 'max:24'],
         ];
     }
 }

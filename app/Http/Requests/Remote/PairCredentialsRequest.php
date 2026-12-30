@@ -21,6 +21,7 @@ class PairCredentialsRequest extends FormRequest
         return [
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            'remote_code' => ['nullable', 'string', 'max:24'],
         ];
     }
 }

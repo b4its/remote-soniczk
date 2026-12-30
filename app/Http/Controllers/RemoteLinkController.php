@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\BankBridgeException;
 use App\Http\Requests\Remote\PairCodeRequest;
 use App\Http\Requests\Remote\PairCredentialsRequest;
+use App\Http\Requests\Remote\RegisterRemoteRequest;
 use App\Support\BankSonicBridge;
 use App\Support\SonicZkState;
 use Illuminate\Http\JsonResponse;
@@ -14,23 +15,43 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Handles pairing and live remote commands between the soniczk remote and Bank SONIC-ZK.
+ * Handles pairing, onboarding, biometrics, and live remote commands between soniczk and Bank SONIC-ZK.
  */
 final class RemoteLinkController extends Controller
 {
     public function pairWithCode(
         PairCodeRequest $request,
         BankSonicBridge $bridge,
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+        $validated = $request->validated();
+        $remoteCode = filled($validated['remote_code'] ?? null)
+            ? strtoupper(trim((string) $validated['remote_code']))
+            : $state['remote_code'];
 
         try {
-            $paired = $bridge->pairWithCode((string) $request->validated()['pairing_code']);
+            $paired = $bridge->pairWithCode(
+                code: (string) $validated['pairing_code'],
+                remoteCode: $remoteCode,
+            );
         } catch (BankBridgeException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+            }
+
             return back()->with('error', $exception->getMessage());
         }
 
         $manager->setBankConnection($paired['token'], $paired['snapshot']);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'redirect' => route('app.ready'),
+                'state' => $manager->all(),
+            ]);
+        }
 
         return redirect()
             ->route('app.ready')
@@ -42,12 +63,17 @@ final class RemoteLinkController extends Controller
         BankSonicBridge $bridge,
     ): RedirectResponse {
         $manager = new SonicZkState($request->session());
+        $state = $manager->all();
         $validated = $request->validated();
+        $remoteCode = filled($validated['remote_code'] ?? null)
+            ? strtoupper(trim((string) $validated['remote_code']))
+            : $state['remote_code'];
 
         try {
             $paired = $bridge->pairWithCredentials(
-                (string) $validated['email'],
-                (string) $validated['password'],
+                email: (string) $validated['email'],
+                password: (string) $validated['password'],
+                remoteCode: $remoteCode,
             );
         } catch (BankBridgeException $exception) {
             return back()->with('error', $exception->getMessage());
@@ -58,6 +84,162 @@ final class RemoteLinkController extends Controller
         return redirect()
             ->route('app.ready')
             ->with('status', 'Remote linked to Bank SONIC-ZK.');
+    }
+
+    public function register(
+        RegisterRemoteRequest $request,
+        BankSonicBridge $bridge,
+    ): RedirectResponse|JsonResponse {
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+        $validated = $request->validated();
+
+        $payload = array_filter([
+            'name' => trim((string) $validated['name']),
+            'email' => filled($validated['email'] ?? null) ? strtolower(trim((string) $validated['email'])) : null,
+            'pin' => (string) $validated['pin'],
+            'password' => filled($validated['password'] ?? null) ? (string) $validated['password'] : null,
+            'remote_code' => filled($validated['remote_code'] ?? null)
+                ? strtoupper(trim((string) $validated['remote_code']))
+                : $state['remote_code'],
+            'device_name' => 'SONIC-ZK Remote ('.$state['remote_code'].')',
+            'fingerprint_credential_id' => filled($validated['fingerprint_credential_id'] ?? null)
+                ? trim((string) $validated['fingerprint_credential_id'])
+                : null,
+            'fingerprint_public_key' => filled($validated['fingerprint_public_key'] ?? null)
+                ? trim((string) $validated['fingerprint_public_key'])
+                : null,
+            'fingerprint_device_label' => filled($validated['fingerprint_device_label'] ?? null)
+                ? trim((string) $validated['fingerprint_device_label'])
+                : null,
+        ], static fn (mixed $v): bool => $v !== null);
+
+        try {
+            $registered = $bridge->registerRemote($payload);
+        } catch (BankBridgeException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+            }
+
+            return back()
+                ->withInput($request->except(['pin', 'password']))
+                ->withErrors(['name' => $exception->getMessage()])
+                ->with('error', $exception->getMessage());
+        }
+
+        $manager->setBankConnection($registered['token'], $registered['snapshot']);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'redirect' => route('app.ready'),
+                'state' => $manager->all(),
+            ]);
+        }
+
+        return redirect()
+            ->route('app.ready')
+            ->with('status', 'Account registered and paired with this SONIC-ZK Remote.');
+    }
+
+    public function biometricsChallenge(Request $request, BankSonicBridge $bridge): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['nullable', 'email'],
+            'remote_code' => ['nullable', 'string', 'max:24'],
+        ]);
+
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+        $remoteCode = filled($validated['remote_code'] ?? null)
+            ? strtoupper(trim((string) $validated['remote_code']))
+            : $state['remote_code'];
+
+        try {
+            $challenge = $bridge->biometricsChallenge(
+                email: filled($validated['email'] ?? null) ? (string) $validated['email'] : null,
+                remoteCode: $remoteCode,
+            );
+
+            return response()->json($challenge);
+        } catch (BankBridgeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+        }
+    }
+
+    public function biometricsVerify(Request $request, BankSonicBridge $bridge): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge' => ['required', 'string'],
+            'credential_id' => ['required', 'string'],
+            'client_data_json' => ['required', 'string'],
+            'authenticator_data' => ['required', 'string'],
+            'signature' => ['required', 'string'],
+            'remote_code' => ['nullable', 'string', 'max:24'],
+            'device_name' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+
+        try {
+            $verified = $bridge->biometricsVerify([
+                'challenge' => (string) $validated['challenge'],
+                'credential_id' => (string) $validated['credential_id'],
+                'client_data_json' => (string) $validated['client_data_json'],
+                'authenticator_data' => (string) $validated['authenticator_data'],
+                'signature' => (string) $validated['signature'],
+                'remote_code' => filled($validated['remote_code'] ?? null)
+                    ? strtoupper(trim((string) $validated['remote_code']))
+                    : $state['remote_code'],
+                'device_name' => filled($validated['device_name'] ?? null)
+                    ? trim((string) $validated['device_name'])
+                    : 'SONIC-ZK Biometric Remote',
+            ]);
+        } catch (BankBridgeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+        }
+
+        $manager->setBankConnection($verified['token'], $verified['snapshot']);
+
+        return response()->json([
+            'ok' => true,
+            'redirect' => route('app.ready'),
+            'state' => $manager->all(),
+        ]);
+    }
+
+    public function biometricsEnroll(Request $request, BankSonicBridge $bridge): JsonResponse
+    {
+        $manager = new SonicZkState($request->session());
+        $state = $manager->all();
+
+        if (! $state['bank_linked'] || $state['bank_token'] === null) {
+            return response()->json(['message' => 'Pair the remote with Bank SONIC-ZK first.'], 401);
+        }
+
+        $validated = $request->validate([
+            'credential_id' => ['required', 'string', 'max:1024'],
+            'public_key' => ['required', 'string', 'max:4096'],
+            'device_label' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        try {
+            $result = $bridge->biometricsEnroll($state['bank_token'], $validated);
+            $manager->updateBankSnapshot($result['snapshot']);
+
+            return response()->json([
+                'ok' => true,
+                'enrolled' => $result['enrolled'],
+                'state' => $manager->all(),
+            ]);
+        } catch (BankBridgeException $exception) {
+            if ($exception->unauthorized) {
+                $manager->clearBankConnection();
+            }
+
+            return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
+        }
     }
 
     public function snapshot(Request $request, BankSonicBridge $bridge): JsonResponse
@@ -94,7 +276,7 @@ final class RemoteLinkController extends Controller
     {
         $validated = $request->validate([
             'action' => ['required', 'string', 'in:left,center,right,toggle_privacy_shield,mode,prev_recipient,next_recipient'],
-            'mode' => ['nullable', 'string', 'in:transfer,authorize,qr'],
+            'mode' => ['nullable', 'string', 'in:transfer,authorize'],
         ]);
 
         $manager = new SonicZkState($request->session());
@@ -151,28 +333,6 @@ final class RemoteLinkController extends Controller
         }
 
         return back();
-    }
-
-    public function issueQrPass(Request $request, BankSonicBridge $bridge): JsonResponse
-    {
-        $manager = new SonicZkState($request->session());
-        $state = $manager->all();
-
-        if (! $state['bank_linked'] || $state['bank_token'] === null) {
-            return response()->json(['message' => 'Pair the remote with Bank SONIC-ZK first.'], 401);
-        }
-
-        try {
-            $qr = $bridge->issueQrPass($state['bank_token']);
-
-            return response()->json($qr);
-        } catch (BankBridgeException $exception) {
-            if ($exception->unauthorized) {
-                $manager->clearBankConnection();
-            }
-
-            return response()->json(['message' => $exception->getMessage()], $exception->statusCode);
-        }
     }
 
     public function initiateTransfer(Request $request, BankSonicBridge $bridge): RedirectResponse

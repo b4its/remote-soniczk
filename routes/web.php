@@ -20,10 +20,13 @@ Route::controller(MobileAppController::class)->group(function (): void {
 Route::prefix('remote')->controller(RemoteLinkController::class)->group(function (): void {
     Route::post('/pair-code', 'pairWithCode')->name('remote.pair.code');
     Route::post('/pair-credentials', 'pairWithCredentials')->name('remote.pair.credentials');
+    Route::post('/register', 'register')->name('remote.register');
+    Route::post('/biometrics/challenge', 'biometricsChallenge')->name('remote.biometrics.challenge');
+    Route::post('/biometrics/verify', 'biometricsVerify')->name('remote.biometrics.verify');
+    Route::post('/biometrics/enroll', 'biometricsEnroll')->name('remote.biometrics.enroll');
     Route::post('/disconnect', 'disconnect')->name('remote.disconnect');
     Route::get('/snapshot', 'snapshot')->name('remote.snapshot');
     Route::post('/command', 'command')->name('remote.command');
-    Route::post('/qr-pass', 'issueQrPass')->name('remote.qr-pass');
     Route::post('/transfers/initiate', 'initiateTransfer')->name('remote.transfers.initiate');
     Route::post('/transfers/{transferId}/authorize', 'authorizeTransfer')->name('remote.transfers.authorize');
     Route::post('/transfers/{transferId}/cancel', 'cancelTransfer')->name('remote.transfers.cancel');

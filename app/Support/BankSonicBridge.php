@@ -28,12 +28,17 @@ final class BankSonicBridge
     /**
      * @return array{token: string, snapshot: array<string, mixed>}
      */
-    public function pairWithCode(string $code, string $deviceName = 'SONIC-ZK Remote'): array
+    public function pairWithCode(string $code, string $deviceName = 'SONIC-ZK Remote', ?string $remoteCode = null): array
     {
-        $data = $this->post('/api/remote/pair-code', [
-            'pairing_code' => strtoupper(trim($code)),
+        $payload = [
+            'pairing_code' => trim($code),
             'device_name' => $deviceName,
-        ]);
+        ];
+        if ($remoteCode !== null && trim($remoteCode) !== '') {
+            $payload['remote_code'] = strtoupper(trim($remoteCode));
+        }
+
+        $data = $this->post('/api/remote/pair-code', $payload);
 
         return [
             'token' => (string) ($data['token'] ?? ''),
@@ -44,16 +49,94 @@ final class BankSonicBridge
     /**
      * @return array{token: string, snapshot: array<string, mixed>}
      */
-    public function pairWithCredentials(string $email, string $password, string $deviceName = 'SONIC-ZK Remote'): array
-    {
-        $data = $this->post('/api/remote/pair-credentials', [
+    public function pairWithCredentials(
+        string $email,
+        string $password,
+        string $deviceName = 'SONIC-ZK Remote',
+        ?string $remoteCode = null,
+    ): array {
+        $payload = [
             'email' => $email,
             'password' => $password,
             'device_name' => $deviceName,
-        ]);
+        ];
+        if ($remoteCode !== null && trim($remoteCode) !== '') {
+            $payload['remote_code'] = strtoupper(trim($remoteCode));
+        }
+
+        $data = $this->post('/api/remote/pair-credentials', $payload);
 
         return [
             'token' => (string) ($data['token'] ?? ''),
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * Register a new remote banking customer and return an active device session.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{token: string, snapshot: array<string, mixed>}
+     */
+    public function registerRemote(array $payload): array
+    {
+        $data = $this->post('/api/remote/register', $payload);
+
+        return [
+            'token' => (string) ($data['token'] ?? ''),
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * Request a WebAuthn authentication challenge and registered credential descriptors.
+     *
+     * @return array{challenge: string, timeout: int, allow_credentials: list<array{type: string, id: string}>}
+     */
+    public function biometricsChallenge(?string $email = null, ?string $remoteCode = null): array
+    {
+        $payload = array_filter([
+            'email' => $email !== null && trim($email) !== '' ? trim($email) : null,
+            'remote_code' => $remoteCode !== null && trim($remoteCode) !== '' ? strtoupper(trim($remoteCode)) : null,
+        ], static fn (?string $v): bool => $v !== null);
+
+        $data = $this->post('/api/remote/biometrics/challenge', $payload);
+
+        return [
+            'challenge' => (string) ($data['challenge'] ?? ''),
+            'timeout' => (int) ($data['timeout'] ?? 60000),
+            'allow_credentials' => is_array($data['allow_credentials'] ?? null) ? $data['allow_credentials'] : [],
+        ];
+    }
+
+    /**
+     * Verify a WebAuthn assertion signed by the user's device fingerprint sensor.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{token: string, snapshot: array<string, mixed>}
+     */
+    public function biometricsVerify(array $payload): array
+    {
+        $data = $this->post('/api/remote/biometrics/verify', $payload);
+
+        return [
+            'token' => (string) ($data['token'] ?? ''),
+            'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
+        ];
+    }
+
+    /**
+     * Enroll a new platform fingerprint credential for an already-linked remote user.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{enrolled: bool, snapshot: array<string, mixed>}
+     */
+    public function biometricsEnroll(string $token, array $payload): array
+    {
+        $data = $this->post('/api/remote/biometrics/enroll', $payload, $token);
+
+        return [
+            'enrolled' => (bool) ($data['enrolled'] ?? false),
             'snapshot' => is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
         ];
     }
@@ -79,20 +162,6 @@ final class BankSonicBridge
         ]), $token);
 
         return is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [];
-    }
-
-    /**
-     * @return array{qr_token: string, qr_payload: string, expires_in_seconds: int}
-     */
-    public function issueQrPass(string $token): array
-    {
-        $data = $this->post('/api/remote/qr-pass', [], $token);
-
-        return [
-            'qr_token' => (string) ($data['qr_token'] ?? ''),
-            'qr_payload' => (string) ($data['qr_payload'] ?? ''),
-            'expires_in_seconds' => (int) ($data['expires_in_seconds'] ?? 300),
-        ];
     }
 
     /**

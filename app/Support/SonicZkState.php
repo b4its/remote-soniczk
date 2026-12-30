@@ -39,7 +39,8 @@ final class SonicZkState
      *     bank_transfer_id: int|null,
      *     last_bank_receipt: array<string, mixed>|null,
      *     selected_recipient_index: int,
-     *     remote_mode: string
+     *     remote_mode: string,
+     *     remote_code: string
      * }
      */
     public function all(): array
@@ -61,9 +62,18 @@ final class SonicZkState
         $bankTransferId = is_int($stored['bank_transfer_id'] ?? null) ? $stored['bank_transfer_id'] : null;
         $lastBankReceipt = is_array($stored['last_bank_receipt'] ?? null) ? $stored['last_bank_receipt'] : null;
         $selectedRecipientIndex = is_int($stored['selected_recipient_index'] ?? null) ? max(0, $stored['selected_recipient_index']) : 0;
-        $remoteMode = is_string($stored['remote_mode'] ?? null) && in_array($stored['remote_mode'], ['transfer', 'authorize', 'qr'], true)
+        $remoteMode = is_string($stored['remote_mode'] ?? null) && in_array($stored['remote_mode'], ['transfer', 'authorize'], true)
             ? $stored['remote_mode']
             : 'transfer';
+
+        $remoteCode = is_string($stored['remote_code'] ?? null) && trim($stored['remote_code']) !== ''
+            ? strtoupper(trim($stored['remote_code']))
+            : null;
+        if ($remoteCode === null) {
+            $remoteCode = 'RMT-'.strtoupper(bin2hex(random_bytes(3)));
+            $stored['remote_code'] = $remoteCode;
+            $this->session->put(self::SESSION_KEY, $stored);
+        }
 
         return [
             'auth_method' => $authMethod,
@@ -83,6 +93,7 @@ final class SonicZkState
             'last_bank_receipt' => $lastBankReceipt,
             'selected_recipient_index' => $selectedRecipientIndex,
             'remote_mode' => $remoteMode,
+            'remote_code' => $remoteCode,
         ];
     }
 
@@ -190,7 +201,20 @@ final class SonicZkState
     public function setRemoteMode(string $mode): void
     {
         $state = $this->all();
-        $state['remote_mode'] = in_array($mode, ['transfer', 'authorize', 'qr'], true) ? $mode : 'transfer';
+        $state['remote_mode'] = in_array($mode, ['transfer', 'authorize'], true) ? $mode : 'transfer';
+
+        $this->put($state);
+    }
+
+    public function setRemoteCode(string $remoteCode): void
+    {
+        $normalized = strtoupper(trim($remoteCode));
+        if ($normalized === '') {
+            return;
+        }
+
+        $state = $this->all();
+        $state['remote_code'] = $normalized;
 
         $this->put($state);
     }
@@ -261,6 +285,9 @@ final class SonicZkState
         }
         if (is_string($snapshot['latest_nullifier'] ?? null) && $snapshot['latest_nullifier'] !== '') {
             $state['nullifier'] = $snapshot['latest_nullifier'];
+        }
+        if (is_string($snapshot['device']['remote_code'] ?? null) && $snapshot['device']['remote_code'] !== '') {
+            $state['remote_code'] = strtoupper(trim((string) $snapshot['device']['remote_code']));
         }
 
         return $state;
